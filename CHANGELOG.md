@@ -31,8 +31,9 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
   object it is, its text written into the request as it is, so every value
   reaches the schema as JSON gave it, each number by its own token. One whose
   names or strings hold an unpaired UTF-16 surrogate is refused with an error
-  before any request, since xmemory cannot take one. Text passed as
-  `SchemaType.YML` is sent as YML text, as before.
+  before any request, since xmemory cannot take one; a pair written half
+  escaped and half as the character reaches the server as that character.
+  Text passed as `SchemaType.YML` is sent as YML text, as before.
 - `WriteResult.warnings`, `AsyncWriteResult.warnings`, `WriteStatusResult.error`
   and `WriteStatusResult.warnings` are optional in the types, and `write`,
   `writeAsync` and `writeStatus` keep their signatures, so values and subclasses

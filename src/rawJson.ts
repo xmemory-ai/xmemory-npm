@@ -21,6 +21,16 @@ export class RawJson {
 const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
 
 /**
+ * `text` with each lone UTF-16 code unit written as its JSON escape. The decoded values hold none (`holdsLoneSurrogate`
+ * refused them), so a lone unit here is the literal half of a pair whose other half the text escapes; a request's UTF-8
+ * would turn that half into U+FFFD, and its escape keeps the pair. Valid JSON holds one only inside a string, so no
+ * number token changes.
+ */
+function escapeLoneUnits(text: string): string {
+  return text.replace(/[\uD800-\uDFFF]/gu, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/**
  * Whether a parsed JSON value holds a lone surrogate in a name or a string, an escaped one in the text included, since
  * parsing decodes it. Walked with a stack of its own, so a deeply nested schema cannot exhaust the call stack.
  */
@@ -48,7 +58,8 @@ export function holdsLoneSurrogate(value: unknown): boolean {
   return false;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/** A plain object, never an array or null: the one check of a JSON value's shape this SDK makes. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -66,7 +77,7 @@ export function serializeBody(body: unknown): string {
   }
   const rest: Record<string, unknown> = { ...body };
   delete rest["instance_schema"];
-  const written = `{"yml":{"value":${value.text.trim()}}}`;
+  const written = `{"yml":{"value":${escapeLoneUnits(value.text.trim())}}}`;
   const head = JSON.stringify(rest);
   return head === "{}" ? `{"instance_schema":${written}}` : `${head.slice(0, -1)},"instance_schema":${written}}`;
 }

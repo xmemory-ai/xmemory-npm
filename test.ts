@@ -3140,6 +3140,15 @@ function checkClientHeader(label: string, identity: string | undefined): void {
   check("write carries no warnings when the response has none", Array.isArray(plain.warnings) && plain.warnings.length === 0);
   const queued = await answered({ items: [item], warnings: NOTES }, (c) => c.instance("i").writeAsync("A teal gadget."));
   check("writeAsync carries the response's warnings", JSON.stringify(queued.warnings) === JSON.stringify(NOTES));
+  // An item's own warnings are kept over the response's, for each write call.
+  const OWN = [{ code: "OWN", message: "An invented note of the item's own." }];
+  for (const [name, call] of [
+    ["write", (c: XmemoryClient) => c.instance("i").write("A teal gadget.")],
+    ["writeAsync", (c: XmemoryClient) => c.instance("i").writeAsync("A teal gadget.")],
+  ] as const) {
+    const kept = await answered({ items: [{ ...item, warnings: OWN }], warnings: NOTES }, call);
+    check(`${name} keeps its item's own warnings over the response's`, JSON.stringify(kept.warnings) === JSON.stringify(OWN));
+  }
   const dryRun = await answered(
     { items: [{ instance_id: "i", current_version: 1, warnings: [] }], warnings: NOTES },
     (c) => c.admin.dryRunMigration("i", "objects: {}", SchemaType.YML),
@@ -3365,6 +3374,10 @@ function checkClientHeader(label: string, identity: string | undefined): void {
       "a lone low surrogate in a type's name",
       '{"objects": {"Gad\udc00get": {"fields": {"label": {"type": "str"}}}}, "relations": {}}',
     ],
+    [
+      "an escaped lone surrogate in an enum's values",
+      '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "enum": ["teal", "a\\ud800b"]}}}}, "relations": {}}',
+    ],
   ];
   for (const [label, text] of unpaired) {
     for (const [name, call] of [
@@ -3400,6 +3413,24 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     "a surrogate pair goes as the character it is",
     pairSent.raw.includes('"default": "a\ud83d\ude00b"') && !pairSent.raw.includes("\\ud83d"),
   );
+  // A pair written half escaped and half as the character decodes to the one character it is, and reaches the server
+  // whole: the literal half goes as its escape, since UTF-8 would turn that half alone into U+FFFD.
+  for (const [order, half] of [
+    ["an escaped high half and a literal low one", "\\ud83d\ude00"],
+    ["a literal high half and an escaped low one", "\ud83d\\ude00"],
+  ] as const) {
+    const text = `{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a${half}b"}}}}, "relations": {}}`;
+    for (const [name, call] of [
+      ["createInstance", (c: XmemoryClient) => c.admin.createInstance("c", "n", text, SchemaType.JSON)],
+      ["updateInstanceSchema", (c: XmemoryClient) => c.admin.updateInstanceSchema("i", text, SchemaType.JSON)],
+      ["dryRunMigration", (c: XmemoryClient) => c.admin.dryRunMigration("i", text, SchemaType.JSON)],
+    ] as const) {
+      const { raw } = await captureRequest(call);
+      const encoded = await new Request("http://localhost:1", { method: "POST", body: raw }).text();
+      const label = JSON.parse(encoded).instance_schema.yml.value.objects.Gadget.fields.label;
+      check(`${name} sends a pair of ${order} as the one character`, label.default === "a\ud83d\ude00b");
+    }
+  }
   // The package ships its regular expressions as they are written, and Safari before 16.4 cannot parse a lookbehind.
   const lookbehinds = readdirSync(new URL("./src/", import.meta.url)).filter(
     (file) => file.endsWith(".ts") && /\(\?<[!=]/.test(readFileSync(new URL(`./src/${file}`, import.meta.url), "utf-8")),
