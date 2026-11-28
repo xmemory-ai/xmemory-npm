@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import {
   AgentSurface,
@@ -2945,6 +2945,10 @@ function checkClientHeader(label: string, identity: string | undefined): void {
       ["`objects` whose types have no `fields`", { objects: { Gadget: { label: "an object without fields" } } }],
       ["an empty `objects`", { objects: {} }],
       ["neither `objects` nor a keyword", { title: "Gadget" }],
+      [
+        "`objects` mixing an object type and a string beside `relations`",
+        { objects: { ...xmdObjects, source: "CRM" }, relations: {} },
+      ],
       ["`relations` that is no map beside an empty `objects`", { objects: {}, relations: [] }],
       ["`objects` mixing an object type and a string", { objects: { ...xmdObjects, source: "CRM" } }],
     ];
@@ -3161,6 +3165,12 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     "a failed status without details carries its error, rejection undefined",
     withoutRejection.error?.code === "VALIDATION_ERROR" && withoutRejection.error.rejection === undefined,
   );
+  // A failed write the server stored no code for sends no `error`: `error` is null, and `error_detail` says why.
+  const detailOnly = await statusOf({});
+  check(
+    "a failed status with no error has error null and keeps its error_detail",
+    detailOnly.error === null && detailOnly.error_detail === "An invented refusal.",
+  );
   const completed = await answered({ items: [{ write_id: "w-1", write_status: "completed", warnings: NOTES }] }, (c) =>
     c.instance("i").writeStatus("w-1"),
   );
@@ -3298,16 +3308,103 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     check(`${name} sends the extractionLogic its one read gave`, sent.extraction_logic === "fast");
   }
 
+  // A write's other options are read once too, a scope's objects and mode among them, and what each read gave
+  // is what is sent.
+  for (const [name, call] of [
+    ["write", (c: XmemoryClient, o: WriteOptions) => c.instance("i").write("A teal gadget.", o)],
+    ["writeAsync", (c: XmemoryClient, o: WriteOptions) => c.instance("i").writeAsync("A teal gadget.", o)],
+  ] as const) {
+    const reads = { engine: 0, scope: 0, objects: 0, mode: 0 };
+    const once = <T>(key: keyof typeof reads, value: T): T | undefined => (++reads[key] === 1 ? value : undefined);
+    const scope = {
+      get objects() {
+        return once("objects", [{ type: "Gadget", key: { label: "teal" } }]) ?? [];
+      },
+      get mode() {
+        return once("mode", "drop" as const);
+      },
+    };
+    const options: WriteOptions = {
+      get diffEngine() {
+        return once("engine", true);
+      },
+      get scope() {
+        return once("scope", scope);
+      },
+    };
+    const sent = (await captureRequest((c) => call(c, options), { write_id: "w-1" })).body;
+    check(
+      `${name} reads each of its options once`,
+      reads.engine === 1 && reads.scope === 1 && reads.objects === 1 && reads.mode === 1,
+    );
+    check(
+      `${name} sends the values those reads gave`,
+      sent.use_diff_engine === true &&
+        JSON.stringify(sent.scope) ===
+          JSON.stringify({ objects: [{ type: "Gadget", key: { key: { label: "teal" } } }], mode: "drop" }),
+    );
+  }
+
   // An empty schema, both its maps given, is XMD and goes as the object it is.
   const empty = '{"title": "Bootstrap", "objects": {}, "relations": {}}';
   const emptySent = await captureRequest((c) => c.admin.createInstance("c", "n", empty, SchemaType.JSON));
   check("an empty XMD schema with both its maps goes as XMD", emptySent.raw.includes(`"yml":{"value":${empty}}`));
 
-  // A lone surrogate in the schema's text goes as its JSON escape: written as the character, UTF-8 would make it U+FFFD.
-  const lone = '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a\ud800b"}}}}, "relations": {}}';
-  const loneSent = await captureRequest((c) => c.admin.createInstance("c", "n", lone, SchemaType.JSON));
-  check("a lone surrogate goes as its escape", loneSent.raw.includes('"default": "a\\ud800b"'));
-  check("a lone surrogate never goes as the character", !loneSent.raw.includes("\ud800"));
+  // A schema holding an unpaired surrogate, as a character or escaped, in a value or a name, is refused before any
+  // request, since xmemory cannot take one.
+  const unpaired: [string, string][] = [
+    [
+      "a lone high surrogate",
+      '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a\ud800b"}}}}, "relations": {}}',
+    ],
+    [
+      "an escaped one",
+      '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a\\ud800b"}}}}, "relations": {}}',
+    ],
+    [
+      "a lone low surrogate in a type's name",
+      '{"objects": {"Gad\udc00get": {"fields": {"label": {"type": "str"}}}}, "relations": {}}',
+    ],
+  ];
+  for (const [label, text] of unpaired) {
+    for (const [name, call] of [
+      ["createInstance", (c: XmemoryClient) => c.admin.createInstance("c", "n", text, SchemaType.JSON)],
+      ["updateInstanceSchema", (c: XmemoryClient) => c.admin.updateInstanceSchema("i", text, SchemaType.JSON)],
+      ["dryRunMigration", (c: XmemoryClient) => c.admin.dryRunMigration("i", text, SchemaType.JSON)],
+    ] as const) {
+      let requests = 0;
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = mockFetch(() => {
+        requests += 1;
+        return { status: 200, body: { items: [INSTANCE_ITEM] } };
+      });
+      let thrown: unknown;
+      try {
+        await call(new XmemoryClient({ url: "http://localhost:1", apiKey: "t" }));
+      } catch (e) {
+        thrown = e;
+      } finally {
+        globalThis.fetch = origFetch;
+      }
+      check(
+        `${name} refuses ${label} before any request`,
+        thrown instanceof Error && thrown.message.includes("unpaired UTF-16 surrogate") && requests === 0,
+      );
+    }
+  }
+  // A surrogate pair is one character, written as it is.
+  const pair =
+    '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a\ud83d\ude00b"}}}}, "relations": {}}';
+  const pairSent = await captureRequest((c) => c.admin.createInstance("c", "n", pair, SchemaType.JSON));
+  check(
+    "a surrogate pair goes as the character it is",
+    pairSent.raw.includes('"default": "a\ud83d\ude00b"') && !pairSent.raw.includes("\\ud83d"),
+  );
+  // The package ships its regular expressions as they are written, and Safari before 16.4 cannot parse a lookbehind.
+  const lookbehinds = readdirSync(new URL("./src/", import.meta.url)).filter(
+    (file) => file.endsWith(".ts") && /\(\?<[!=]/.test(readFileSync(new URL(`./src/${file}`, import.meta.url), "utf-8")),
+  );
+  check("no source file uses a lookbehind", lookbehinds.length === 0);
 
   // A schema update's and its dry run's migration options ride beside the schema's own text.
   const plan = { ops: [] };

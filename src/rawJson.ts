@@ -15,14 +15,37 @@ export class RawJson {
 }
 
 /**
- * `text` with each lone UTF-16 surrogate written as a JSON escape. Valid JSON holds one only inside a string, where the
- * escape means the same, and a request's UTF-8 encoding would turn the character itself into U+FFFD.
+ * A lone UTF-16 surrogate. In Unicode mode a surrogate pair is one code point outside the class, so only a lone
+ * surrogate matches, with no lookbehind, which Safari before 16.4 cannot parse.
  */
-function escapeLoneSurrogates(text: string): string {
-  return text.replace(
-    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
-    (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
+const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
+
+/**
+ * Whether a parsed JSON value holds a lone surrogate in a name or a string, an escaped one in the text included, since
+ * parsing decodes it. Walked with a stack of its own, so a deeply nested schema cannot exhaust the call stack.
+ */
+export function holdsLoneSurrogate(value: unknown): boolean {
+  const pending: unknown[] = [value];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (typeof next === "string") {
+      if (LONE_SURROGATE.test(next)) {
+        return true;
+      }
+    } else if (Array.isArray(next)) {
+      for (const item of next) {
+        pending.push(item);
+      }
+    } else if (isRecord(next)) {
+      for (const [name, member] of Object.entries(next)) {
+        if (LONE_SURROGATE.test(name)) {
+          return true;
+        }
+        pending.push(member);
+      }
+    }
+  }
+  return false;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -43,7 +66,7 @@ export function serializeBody(body: unknown): string {
   }
   const rest: Record<string, unknown> = { ...body };
   delete rest["instance_schema"];
-  const written = `{"yml":{"value":${escapeLoneSurrogates(value.text.trim())}}}`;
+  const written = `{"yml":{"value":${value.text.trim()}}}`;
   const head = JSON.stringify(rest);
   return head === "{}" ? `{"instance_schema":${written}}` : `${head.slice(0, -1)},"instance_schema":${written}}`;
 }
