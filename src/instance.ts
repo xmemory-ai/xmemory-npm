@@ -30,6 +30,7 @@ import type {
   WriteStatusResult,
   RelatedTypes,
 } from "./types.js";
+import { isRecord } from "./rawJson.js";
 import { SetupFormat } from "./types.js";
 
 /**
@@ -306,11 +307,6 @@ function own(result: object, key: string): unknown {
 function withWarnings<T extends object>(result: T): T & { warnings: readonly unknown[] } {
   const warnings = own(result, "warnings");
   return { ...result, warnings: Array.isArray(warnings) ? warnings : [] };
-}
-
-/** A plain object, never an array. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

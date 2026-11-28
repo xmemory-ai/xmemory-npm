@@ -3,7 +3,7 @@
  */
 
 import { InstanceHandle } from "./instance.js";
-import { serializeBody } from "./rawJson.js";
+import { isRecord, serializeBody } from "./rawJson.js";
 import {
   type AgentSetupResult,
   type ApiError,
@@ -94,9 +94,7 @@ function apiError(
       code,
       details,
       retryAfter,
-      typeof rejection === "object" && rejection !== null && !Array.isArray(rejection)
-        ? (rejection as Record<string, unknown>)
-        : undefined,
+      isRecord(rejection) ? rejection : undefined,
     );
   }
   return new XmemoryAPIError(message, status, code, details, retryAfter);

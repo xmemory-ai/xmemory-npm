@@ -1010,7 +1010,9 @@ through, counted as a generic caller.
 
 ## Error handling
 
-All errors throw `XmemoryAPIError`. Health check failures throw `XmemoryHealthCheckError` (a subclass).
+Every failure an API response gives throws `XmemoryAPIError`. Health check failures throw
+`XmemoryHealthCheckError` (a subclass). An XMD schema written as JSON that holds an unpaired UTF-16 surrogate is
+refused before any request with a plain `Error`, since no response was given.
 A write the server answers with `VALIDATION_ERROR` throws `WriteRejectedError`
 (a subclass too) from `write` and `writeAsync`. It keeps `XmemoryAPIError`'s
 `name`, so code that tells this SDK's errors by name still does: tell it apart by

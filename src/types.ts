@@ -2,7 +2,7 @@
  * Types, enums, and error classes for the xmemory API.
  */
 
-import { RawJson, holdsLoneSurrogate } from "./rawJson.js";
+import { RawJson, holdsLoneSurrogate, isRecord } from "./rawJson.js";
 
 // ---------------------------------------------------------------------------
 // Enums
@@ -1458,10 +1458,6 @@ const JSON_SCHEMA_DEPRECATED = "JSON Schema input is deprecated: send an XMD sch
  */
 const XMD_ROOT_KEYS: ReadonlySet<string> = new Set(["xmd_version", "title", "description", "objects", "relations"]);
 
-/** A plain object, never an array. */
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * Whether `objects` is shaped as XMD's object types: a mapping of mappings, at
