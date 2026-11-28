@@ -1012,7 +1012,8 @@ through, counted as a generic caller.
 
 Every failure an API response gives throws `XmemoryAPIError`. Health check failures throw
 `XmemoryHealthCheckError` (a subclass). An XMD schema written as JSON that holds an unpaired UTF-16 surrogate is
-refused before any request with a plain `Error`, since no response was given.
+refused before any request with a plain `Error`, since no response was given, and so is a schema update's or a
+dry run's XMD schema written as JSON with no object type, which an instance's schema needs.
 A write the server answers with `VALIDATION_ERROR` throws `WriteRejectedError`
 (a subclass too) from `write` and `writeAsync`. It keeps `XmemoryAPIError`'s
 `name`, so code that tells this SDK's errors by name still does: tell it apart by

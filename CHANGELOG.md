@@ -33,6 +33,9 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
   names or strings hold an unpaired UTF-16 surrogate is refused with an error
   before any request, since xmemory cannot take one; a pair written half
   escaped and half as the character reaches the server as that character.
+  `updateInstanceSchema` and `dryRunMigration` refuse an XMD schema written as
+  JSON with no object type with an error before any request, since an
+  instance's schema needs one.
   Text passed as `SchemaType.YML` is sent as YML text, as before.
 - `WriteResult.warnings`, `AsyncWriteResult.warnings`, `WriteStatusResult.error`
   and `WriteStatusResult.warnings` are optional in the types, and `write`,

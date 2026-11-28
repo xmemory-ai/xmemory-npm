@@ -599,7 +599,7 @@ export class XmemoryClient {
 
       updateInstanceSchema: async (instanceId, schemaText, schemaType, options?) => {
         const body: Record<string, unknown> = {
-          instance_schema: buildInstanceSchema(schemaText, schemaType),
+          instance_schema: buildInstanceSchema(schemaText, schemaType, { replacing: true }),
         };
         if (options?.migrationPlan != null) body.migration_plan = options.migrationPlan;
         if (options?.confirmDestructive != null) body.confirm_destructive = options.confirmDestructive;
@@ -698,7 +698,7 @@ export class XmemoryClient {
 
       dryRunMigration: async (instanceId, schemaText, schemaType, options?) => {
         const body: Record<string, unknown> = {
-          instance_schema: buildInstanceSchema(schemaText, schemaType),
+          instance_schema: buildInstanceSchema(schemaText, schemaType, { replacing: true }),
         };
         if (options?.migrationPlan != null) body.migration_plan = options.migrationPlan;
         if (options?.confirmDestructive != null) body.confirm_destructive = options.confirmDestructive;

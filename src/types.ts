@@ -1506,16 +1506,24 @@ const LONE_SURROGATE_REFUSED =
   "The schema holds an unpaired UTF-16 surrogate in a name or a string, which xmemory cannot take, so nothing was " +
   "sent. Remove it, or write the whole character.";
 
+/** Why an XMD schema written as JSON with no object type is refused as a schema update's or a dry run's target. */
+const NO_OBJECT_TYPE_REFUSED =
+  "The schema has no object type, which an instance's schema needs, so nothing was sent. Give it at least one object " +
+  "type.";
+
 /**
  * The schema payload for `schemaText`. YML text goes as XMD text. An XMD schema
  * written as JSON goes as XMD too, as the object it is, written into the request
  * as its own text, so every value reaches the schema as JSON gave it, each number
  * by its own token; one holding an unpaired surrogate is refused before any
- * request. Any other text goes as JSON Schema, which is deprecated.
+ * request, and so is one with no object type when it is `replacing` an instance's
+ * schema (a schema update or a dry run of one). Any other text goes as JSON
+ * Schema, which is deprecated.
  */
 export function buildInstanceSchema(
   schemaText: string,
   schemaType: SchemaTypeValue,
+  { replacing = false }: { replacing?: boolean } = {},
 ): Record<string, unknown> {
   if (schemaType === SchemaType.YML) {
     return { yml: { value: schemaText } };
@@ -1524,6 +1532,10 @@ export function buildInstanceSchema(
   if (xmd !== null) {
     if (holdsLoneSurrogate(xmd)) {
       throw new Error(LONE_SURROGATE_REFUSED);
+    }
+    const objects = Object.hasOwn(xmd, "objects") ? xmd["objects"] : undefined;
+    if (replacing && !(isRecord(objects) && Object.keys(objects).length > 0)) {
+      throw new Error(NO_OBJECT_TYPE_REFUSED);
     }
     return { yml: { value: new RawJson(schemaText, xmd) } };
   }

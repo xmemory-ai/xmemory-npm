@@ -3354,6 +3354,37 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     );
   }
 
+  // A schema update or its dry run refuses an XMD schema with no object type before any request, since an instance's
+  // schema needs one; a create sends it (below), and the server answers that itself.
+  for (const [label, text] of [
+    ["both maps empty", '{"objects": {}, "relations": {}}'],
+    ["a version alone", '{"xmd_version": "v1"}'],
+  ] as const) {
+    for (const [name, call] of [
+      ["updateInstanceSchema", (c: XmemoryClient) => c.admin.updateInstanceSchema("i", text, SchemaType.JSON)],
+      ["dryRunMigration", (c: XmemoryClient) => c.admin.dryRunMigration("i", text, SchemaType.JSON)],
+    ] as const) {
+      let requests = 0;
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = mockFetch(() => {
+        requests += 1;
+        return { status: 200, body: { items: [INSTANCE_ITEM] } };
+      });
+      let thrown: unknown;
+      try {
+        await call(new XmemoryClient({ url: "http://localhost:1", apiKey: "t" }));
+      } catch (e) {
+        thrown = e;
+      } finally {
+        globalThis.fetch = origFetch;
+      }
+      check(
+        `${name} refuses an XMD schema with no object type (${label}) before any request`,
+        thrown instanceof Error && thrown.message.includes("no object type") && requests === 0,
+      );
+    }
+  }
+
   // An empty schema, both its maps given, is XMD and goes as the object it is.
   const empty = '{"title": "Bootstrap", "objects": {}, "relations": {}}';
   const emptySent = await captureRequest((c) => c.admin.createInstance("c", "n", empty, SchemaType.JSON));
