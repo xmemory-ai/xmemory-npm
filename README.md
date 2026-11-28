@@ -105,7 +105,9 @@ objects, at least one of them with `fields`, or with both `objects` and
 `relations` given as objects, empty ones included, every value of `objects` an
 object. That text goes into the request as it
 is, so every value reaches the schema as JSON gave it, each number by its own
-token: `1.0` stays a float, and an integer past 2^53 stays exact. Text passed as
+token: `1.0` stays a float, and an integer past 2^53 stays exact. A schema
+whose names or strings hold an unpaired UTF-16 surrogate is refused with an
+error before any request, since xmemory cannot take one. Text passed as
 `SchemaType.YML` is sent unchanged, for the server to read as YAML, which
 refuses JSON indented with tabs: pass XMD written as JSON as `SchemaType.JSON`.
 Any other text passed as `SchemaType.JSON` is sent as JSON Schema, which is
@@ -332,7 +334,10 @@ code for: read `error_detail` then, which is unchanged.
 
 `write` and `writeAsync` results, and `writeStatus`, carry `warnings`: the
 notes the server attached to the write, each an object with `code` and
-`message` as the server sent it. The array is empty when it sent none.
+`message` as the server sent it. The array is empty when it sent none. A note
+the server sends with a `writeAsync` submission, such as the one on an
+ignored `"fast"`, is in that result's `warnings`, not in a later
+`writeStatus`, which carries the status's own notes.
 
 ### Write ordering
 
@@ -787,7 +792,9 @@ Things to know before reaching for it:
 
 ### `inst.extract(text, options?)` → `ExtractResult`
 
-Extract objects from text without storing them.
+Extract objects from text without storing them. Extraction is Deep; one sent
+`extractionLogic: "fast"` gets the Deep result, and the server's note on the
+ignored `"fast"` is not part of `extract`'s result.
 
 ```typescript
 const result = await inst.extract("Dave is an engineer in Tokyo.");

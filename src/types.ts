@@ -2,7 +2,7 @@
  * Types, enums, and error classes for the xmemory API.
  */
 
-import { RawJson } from "./rawJson.js";
+import { RawJson, holdsLoneSurrogate } from "./rawJson.js";
 
 // ---------------------------------------------------------------------------
 // Enums
@@ -769,8 +769,8 @@ export interface WriteStatusResult {
    */
   readonly changes?: WriteChanges;
   /**
-   * Why the write failed, when it did; `null` otherwise. `error_detail` is unchanged. Always set on what
-   * `writeStatus` returns.
+   * Why the write failed, when it did; `null` otherwise, and on a failed write the server stored no code for, where
+   * `error_detail` says why. `error_detail` is unchanged. Always set on what `writeStatus` returns.
    */
   readonly error?: WriteError | null;
   /**
@@ -1504,10 +1504,18 @@ function xmdJsonObject(schemaText: string): Record<string, unknown> | null {
 }
 
 /**
+ * Why an XMD schema written as JSON with a lone surrogate is refused before any request: xmemory cannot take one.
+ */
+const LONE_SURROGATE_REFUSED =
+  "The schema holds an unpaired UTF-16 surrogate in a name or a string, which xmemory cannot take, so nothing was " +
+  "sent. Remove it, or write the whole character.";
+
+/**
  * The schema payload for `schemaText`. YML text goes as XMD text. An XMD schema
  * written as JSON goes as XMD too, as the object it is, written into the request
  * as its own text, so every value reaches the schema as JSON gave it, each number
- * by its own token. Any other text goes as JSON Schema, which is deprecated.
+ * by its own token; one holding an unpaired surrogate is refused before any
+ * request. Any other text goes as JSON Schema, which is deprecated.
  */
 export function buildInstanceSchema(
   schemaText: string,
@@ -1518,6 +1526,9 @@ export function buildInstanceSchema(
   }
   const xmd = xmdJsonObject(schemaText);
   if (xmd !== null) {
+    if (holdsLoneSurrogate(xmd)) {
+      throw new Error(LONE_SURROGATE_REFUSED);
+    }
     return { yml: { value: new RawJson(schemaText, xmd) } };
   }
   if (typeof process !== "undefined" && typeof process.emitWarning === "function") {
