@@ -102,17 +102,21 @@ function buildWriteBody(
     return { structured_mutations: input };
   }
   const body: Record<string, unknown> = { text: input };
-  // Sent only when the caller gives one.
-  if (options?.extractionLogic != null) body.extraction_logic = options.extractionLogic;
-  if (options?.diffEngine != null) body.use_diff_engine = options.diffEngine;
-  if (options?.scope != null) {
-    const scope: Record<string, unknown> = { objects: serializeScopeObjects(options.scope.objects) };
+  // Each option read once, so a getter answers once, and sent only when the caller gives one.
+  const extractionLogic = options?.extractionLogic;
+  const diffEngine = options?.diffEngine;
+  const givenScope = options?.scope;
+  if (extractionLogic != null) body.extraction_logic = extractionLogic;
+  if (diffEngine != null) body.use_diff_engine = diffEngine;
+  if (givenScope != null) {
+    const scope: Record<string, unknown> = { objects: serializeScopeObjects(givenScope.objects) };
     // Only a mode that changes something is sent. The server omits `mode` at its
     // default, so a scope that does not ask for `"drop"` stays byte-identical for a
     // server that predates the field — a caller who spells the default out for the
     // next reader does not thereby require a newer deployment.
-    if (options.scope.mode != null && options.scope.mode !== "reject") {
-      scope.mode = options.scope.mode;
+    const mode = givenScope.mode;
+    if (mode != null && mode !== "reject") {
+      scope.mode = mode;
     }
     body.scope = scope;
   }
@@ -443,7 +447,7 @@ export class InstanceHandle {
         await this._requestOne<Omit<WriteResult, "console_url"> & { console_url?: string | null }>(
           "POST",
           `/instances/${this.id}/write`,
-          { body: buildWriteBody(input, options), timeoutMs: options?.timeoutMs, envelopeWarnings: true },
+          { body: buildWriteBody(input, options), timeoutMs: options?.timeoutMs, write: true },
         ),
       ),
     );
@@ -471,7 +475,7 @@ export class InstanceHandle {
     }>("POST", `/instances/${this.id}/write_async`, {
       body: buildWriteBody(input, options),
       timeoutMs: options?.timeoutMs,
-      envelopeWarnings: true,
+      write: true,
     });
     // `trace_id` is normalized here as well because this result declares it for the
     // first time, and the wire omits it exactly as it omits the console link.
@@ -494,8 +498,9 @@ export class InstanceHandle {
 
   async extract(text: string, options?: ExtractOptions): Promise<ExtractResult> {
     const body: Record<string, unknown> = { text };
-    // Sent only when the caller gives one.
-    if (options?.extractionLogic != null) body.extraction_logic = options.extractionLogic;
+    // Read once, so a getter answers once, and sent only when the caller gives one.
+    const extractionLogic = options?.extractionLogic;
+    if (extractionLogic != null) body.extraction_logic = extractionLogic;
     return withConsoleUrl(
       await this._requestOne<Omit<ExtractResult, "console_url"> & { console_url?: string | null }>(
         "POST",

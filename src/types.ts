@@ -1438,8 +1438,12 @@ export interface InternalRequestOptions {
   body?: Record<string, unknown>;
   params?: Record<string, string | string[]>;
   timeoutMs?: number;
-  /** Give the one item the response's `warnings` when it carries none of its own (the write calls). */
-  envelopeWarnings?: boolean;
+  /**
+   * A write call (`write`, `writeAsync`), so said by the call and never by its path, which an id can end like: its
+   * `VALIDATION_ERROR` throws a {@link WriteRejectedError}, and its one item gets the response's `warnings` when it
+   * carries none of its own.
+   */
+  write?: boolean;
 }
 
 export type RequestOneFn = <T>(method: string, path: string, options?: InternalRequestOptions) => Promise<T>;
@@ -1474,8 +1478,9 @@ function isXmdObjects(objects: unknown): boolean {
 
 /**
  * `schemaText` parsed, when it is an XMD schema written as JSON: a JSON object
- * whose every root key is one an XMD schema has, with an `xmd_version` or
- * `objects` shaped as XMD's object types. `null` otherwise.
+ * whose every root key is one an XMD schema has, with an `xmd_version`,
+ * `objects` shaped as XMD's object types, or both `objects` and `relations` as
+ * maps, empty ones included. `null` otherwise.
  */
 function xmdJsonObject(schemaText: string): Record<string, unknown> | null {
   let parsed: unknown;
@@ -1492,7 +1497,10 @@ function xmdJsonObject(schemaText: string): Record<string, unknown> | null {
     return null;
   }
   const objects = Object.hasOwn(document, "objects") ? document["objects"] : undefined;
-  return Object.hasOwn(document, "xmd_version") || isXmdObjects(objects) ? document : null;
+  const relations = Object.hasOwn(document, "relations") ? document["relations"] : undefined;
+  // An empty schema is XMD too, by both its maps: `objects` alone, empty, can be a JSON Schema's annotation.
+  const maps = isRecord(objects) && isRecord(relations) && Object.values(objects).every(isRecord);
+  return Object.hasOwn(document, "xmd_version") || isXmdObjects(objects) || maps ? document : null;
 }
 
 /**

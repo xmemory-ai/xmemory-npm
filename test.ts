@@ -2837,7 +2837,10 @@ function checkClientHeader(label: string, identity: string | undefined): void {
 // ---------------------------------------------------------------------------
 
 {
-  const XMD_AS_JSON = JSON.stringify({ objects: { Gadget: { fields: { label: { type: "str" } }, primary_key: ["label"] } } });
+  const XMD_AS_JSON = JSON.stringify({
+    objects: { Gadget: { fields: { label: { type: "str" } }, primary_key: ["label"] } },
+    relations: {},
+  });
   const JSON_SCHEMA = JSON.stringify({ type: "object", properties: { label: { type: "string" } }, required: ["label"] });
   const DEPRECATED = "JSON Schema input is deprecated: send an XMD schema (SchemaType.YML) instead.";
   const emitted: unknown[][] = [];
@@ -2876,7 +2879,7 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     // A value YAML would read otherwise: a float default JSON writes with an exponent, and a string default holding a
     // character YAML folds. Both reach the schema as JSON gave them.
     const EXACT = '{"objects": {"Gauge": {"fields": {"reading": {"type": "float", "default": 1e-7}, ' +
-      '"note": {"type": "str", "default": "a\u0085b"}}, "primary_key": ["note"]}}}';
+      '"note": {"type": "str", "default": "a\u0085b"}}, "primary_key": ["note"]}}, "relations": {}}';
     const exact = (await captureRequest((c) => c.admin.createInstance("c", "n", EXACT, SchemaType.JSON))).body
       .instance_schema as { yml?: { value?: unknown } };
     const value = exact.yml?.value;
@@ -2891,7 +2894,7 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     // integer past 2^53 stays exact, which JavaScript's own numbers would not keep.
     const TOKENS =
       '{"objects": {"Gauge": {"fields": {"weight": {"type": "float", "default": 1.0}, ' +
-      '"serial": {"type": "int", "default": 9007199254740993}}, "primary_key": ["serial"]}}}';
+      '"serial": {"type": "int", "default": 9007199254740993}}, "primary_key": ["serial"]}}, "relations": {}}';
     for (const [name, call] of [
       ["createInstance", (c: XmemoryClient) => c.admin.createInstance("c", "n", TOKENS, SchemaType.JSON)],
       ["updateInstanceSchema", (c: XmemoryClient) => c.admin.updateInstanceSchema("i", TOKENS, SchemaType.JSON)],
@@ -2921,6 +2924,8 @@ function checkClientHeader(label: string, identity: string | undefined): void {
       ["if", { required: ["label"] }],
       ["then", { required: ["label"] }],
       ["else", { required: ["label"] }],
+      ["required", ["label"]],
+      ["additionalProperties", false],
       ["patternProperties", { "^customer_": { type: "object", properties: { email: { type: "string" } } } }],
     ];
     const annotated: [string, Record<string, unknown>][] = [
@@ -2940,6 +2945,7 @@ function checkClientHeader(label: string, identity: string | undefined): void {
       ["`objects` whose types have no `fields`", { objects: { Gadget: { label: "an object without fields" } } }],
       ["an empty `objects`", { objects: {} }],
       ["neither `objects` nor a keyword", { title: "Gadget" }],
+      ["`relations` that is no map beside an empty `objects`", { objects: {}, relations: [] }],
       ["`objects` mixing an object type and a string", { objects: { ...xmdObjects, source: "CRM" } }],
     ];
     for (const [label, document] of annotated) {
@@ -3032,6 +3038,50 @@ function checkClientHeader(label: string, identity: string | undefined): void {
         e.code === "VALIDATION_ERROR" &&
         e.message.includes("An invented refusal.") &&
         JSON.stringify(e.rejection) === JSON.stringify(REJECTION),
+    );
+  }
+  // What a handler of XmemoryAPIError reads is kept: the status, every detail and the wait the server asked for.
+  for (const status of [400, 200]) {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = mockFetch(() => ({
+      status,
+      body: refusal("VALIDATION_ERROR", { rejection: REJECTION, hint: "x" }),
+      headers: { "Retry-After": "7" },
+    }));
+    let thrown: unknown;
+    try {
+      await new XmemoryClient({ url: "http://localhost:1", apiKey: "t" }).instance("i").write("A teal gadget.");
+    } catch (e) {
+      thrown = e;
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+    check(
+      `write refused (${status}): status, details and retryAfter as XmemoryAPIError gives them`,
+      thrown instanceof WriteRejectedError &&
+        thrown.status === status &&
+        JSON.stringify(thrown.details) === JSON.stringify({ rejection: REJECTION, hint: "x" }) &&
+        thrown.retryAfter === 7,
+    );
+  }
+  const listed = await caught(400, refusal("VALIDATION_ERROR", { rejection: [REJECTION] }), (c) =>
+    c.instance("i").write("A teal gadget."),
+  );
+  check(
+    "write refused with a rejection that is a list: no rejection object",
+    listed instanceof WriteRejectedError && listed.rejection === undefined,
+  );
+  // A refusal is a write's by the call made, never its path: these look a cluster and an instance up.
+  for (const status of [422, 200]) {
+    const cluster = await caught(status, refusal("VALIDATION_ERROR"), (c) => c.admin.getCluster("write"));
+    check(
+      `a lookup of the cluster "write" (${status}) throws what it threw before`,
+      cluster instanceof XmemoryAPIError && !(cluster instanceof WriteRejectedError),
+    );
+    const instance = await caught(status, refusal("VALIDATION_ERROR"), (c) => c.admin.getInstance("write_async"));
+    check(
+      `a lookup of the instance "write_async" (${status}) throws what it threw before`,
+      instance instanceof XmemoryAPIError && !(instance instanceof WriteRejectedError),
     );
   }
   const bare = await caught(400, refusal("VALIDATION_ERROR"), (c) => c.instance("i").write("A teal gadget."));
@@ -3229,6 +3279,59 @@ function checkClientHeader(label: string, identity: string | undefined): void {
   const created = await captureRequest((c) => c.admin.createInstance("c", lookalike, schemaText, SchemaType.JSON));
   check("a name that reads like a placeholder stays the name", created.body.name === lookalike);
   check("the schema keeps its own place beside such a name", created.raw.includes('"value":{"objects": {"Gauge"'));
+
+  // Each extraction option is read once: a getter answers once, and its value is what is sent.
+  for (const [name, call] of [
+    ["write", (c: XmemoryClient, o: WriteOptions) => c.instance("i").write("A teal gadget.", o)],
+    ["writeAsync", (c: XmemoryClient, o: WriteOptions) => c.instance("i").writeAsync("A teal gadget.", o)],
+    ["extract", (c: XmemoryClient, o: WriteOptions) => c.instance("i").extract("A teal gadget.", o)],
+  ] as const) {
+    let reads = 0;
+    const options: WriteOptions = {
+      get extractionLogic() {
+        reads += 1;
+        return reads === 1 ? ("fast" as const) : undefined;
+      },
+    };
+    const sent = (await captureRequest((c) => call(c, options), { write_id: "w-1" })).body;
+    check(`${name} reads extractionLogic once`, reads === 1);
+    check(`${name} sends the extractionLogic its one read gave`, sent.extraction_logic === "fast");
+  }
+
+  // An empty schema, both its maps given, is XMD and goes as the object it is.
+  const empty = '{"title": "Bootstrap", "objects": {}, "relations": {}}';
+  const emptySent = await captureRequest((c) => c.admin.createInstance("c", "n", empty, SchemaType.JSON));
+  check("an empty XMD schema with both its maps goes as XMD", emptySent.raw.includes(`"yml":{"value":${empty}}`));
+
+  // A lone surrogate in the schema's text goes as its JSON escape: written as the character, UTF-8 would make it U+FFFD.
+  const lone = '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a\ud800b"}}}}, "relations": {}}';
+  const loneSent = await captureRequest((c) => c.admin.createInstance("c", "n", lone, SchemaType.JSON));
+  check("a lone surrogate goes as its escape", loneSent.raw.includes('"default": "a\\ud800b"'));
+  check("a lone surrogate never goes as the character", !loneSent.raw.includes("\ud800"));
+
+  // A schema update's and its dry run's migration options ride beside the schema's own text.
+  const plan = { ops: [] };
+  const raw = '{"objects": {"Gauge": {"fields": {"weight": {"type": "float", "default": 1.0}}}}, "relations": {}}';
+  for (const [name, call] of [
+    [
+      "updateInstanceSchema",
+      (c: XmemoryClient) =>
+        c.admin.updateInstanceSchema("i", raw, SchemaType.JSON, { migrationPlan: plan, confirmDestructive: true }),
+    ],
+    [
+      "dryRunMigration",
+      (c: XmemoryClient) =>
+        c.admin.dryRunMigration("i", raw, SchemaType.JSON, { migrationPlan: plan, confirmDestructive: true }),
+    ],
+  ] as const) {
+    const sent = await captureRequest(call);
+    check(
+      `${name} sends its migration options beside the schema's own text`,
+      JSON.stringify(sent.body.migration_plan) === JSON.stringify(plan) &&
+        sent.body.confirm_destructive === true &&
+        sent.raw.includes('"weight": {"type": "float", "default": 1.0}'),
+    );
+  }
 
   // `details` takes the null the server sends for a failed write with none.
   const noDetails: WriteError["details"] = null;

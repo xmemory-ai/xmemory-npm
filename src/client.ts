@@ -71,26 +71,22 @@ function ownArray(source: unknown, key: string): unknown[] {
 }
 
 /**
- * The write calls, whose `VALIDATION_ERROR` throws {@link WriteRejectedError}. Not `write_status`: it answers
- * `VALIDATION_ERROR` for a malformed write id, and reports a failed write in the status's `error`.
- */
-const WRITE_PATH = /\/write(?:_async)?$/;
-
-/**
- * The error to throw for a failed call to `path`: a {@link WriteRejectedError}
- * for a write the server answered with `VALIDATION_ERROR`, carrying
- * `details.rejection` when that is an object; an {@link XmemoryAPIError}
- * otherwise.
+ * The error to throw for a failed call: a {@link WriteRejectedError} for a
+ * `write` call (`write`, `writeAsync`) the server answered with
+ * `VALIDATION_ERROR`, carrying `details.rejection` when that is an object; an
+ * {@link XmemoryAPIError} otherwise. Not `writeStatus`: it answers
+ * `VALIDATION_ERROR` for a malformed write id, and reports a failed write in the
+ * status's `error`.
  */
 function apiError(
   message: string,
-  path: string,
+  write: boolean,
   status: number,
   code: string | undefined,
   details: Record<string, unknown> | null | undefined,
   retryAfter: number | undefined,
 ): XmemoryAPIError {
-  if (code === "VALIDATION_ERROR" && WRITE_PATH.test(path)) {
+  if (code === "VALIDATION_ERROR" && write) {
     const rejection = own(details, "rejection");
     return new WriteRejectedError(
       message,
@@ -474,7 +470,7 @@ export class XmemoryClient {
           : raw.slice(0, 200));
       throw apiError(
         `HTTP ${res.status}: ${msg}`,
-        path,
+        options?.write === true,
         res.status,
         structured.code,
         structured.details,
@@ -504,7 +500,7 @@ export class XmemoryClient {
       const first = responseErrors[0] as ApiError;
       throw apiError(
         `API error: ${first.message} (${first.code})`,
-        path,
+        options?.write === true,
         res.status,
         first.code,
         first.details ?? null,
@@ -525,7 +521,7 @@ export class XmemoryClient {
       throw new XmemoryAPIError(`Expected one item from ${method} ${path}, got ${items.length}`);
     }
     const item = items[0];
-    if (options?.envelopeWarnings && typeof item === "object" && item !== null && !Object.hasOwn(item, "warnings")) {
+    if (options?.write && typeof item === "object" && item !== null && !Object.hasOwn(item, "warnings")) {
       // A write's notes ride the response, beside its one item.
       return { ...item, warnings: ownArray(response, "warnings") } as T;
     }
