@@ -14,6 +14,17 @@ export class RawJson {
   }
 }
 
+/**
+ * `text` with each lone UTF-16 surrogate written as a JSON escape. Valid JSON holds one only inside a string, where the
+ * escape means the same, and a request's UTF-8 encoding would turn the character itself into U+FFFD.
+ */
+function escapeLoneSurrogates(text: string): string {
+  return text.replace(
+    /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g,
+    (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -32,7 +43,7 @@ export function serializeBody(body: unknown): string {
   }
   const rest: Record<string, unknown> = { ...body };
   delete rest["instance_schema"];
-  const written = `{"yml":{"value":${value.text.trim()}}}`;
+  const written = `{"yml":{"value":${escapeLoneSurrogates(value.text.trim())}}}`;
   const head = JSON.stringify(rest);
   return head === "{}" ? `{"instance_schema":${written}}` : `${head.slice(0, -1)},"instance_schema":${written}}`;
 }

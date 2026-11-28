@@ -100,8 +100,10 @@ Schema text is XMD, as YAML or as JSON with the same keys. `createInstance`,
 `updateInstanceSchema` and `dryRunMigration` send text passed as
 `SchemaType.JSON` as XMD when its top level is a JSON object whose every key
 is one an XMD schema has (`xmd_version`, `title`, `description`, `objects`,
-`relations`), with an `xmd_version` key or with `objects` whose values are
-objects, at least one of them with `fields`. That text goes into the request as it
+`relations`), with an `xmd_version` key, with `objects` whose values are
+objects, at least one of them with `fields`, or with both `objects` and
+`relations` given as objects, empty ones included, every value of `objects` an
+object. That text goes into the request as it
 is, so every value reaches the schema as JSON gave it, each number by its own
 token: `1.0` stays a float, and an integer past 2^53 stays exact. Text passed as
 `SchemaType.YML` is sent unchanged, for the server to read as YAML, which
