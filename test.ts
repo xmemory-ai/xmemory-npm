@@ -3098,6 +3098,12 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     c.instance("i").writeAsync("A teal gadget."),
   );
   check("writeAsync refused: WriteRejectedError", queued instanceof WriteRejectedError);
+  check(
+    "writeAsync refused: rejection and the error's details kept",
+    queued instanceof WriteRejectedError &&
+      JSON.stringify(queued.rejection) === JSON.stringify(REJECTION) &&
+      JSON.stringify(queued.details) === JSON.stringify({ rejection: REJECTION }),
+  );
   // writeStatus answers VALIDATION_ERROR for a malformed write id: no write was refused.
   const polled = await caught(400, refusal("VALIDATION_ERROR"), (c) => c.instance("i").writeStatus("w-malformed"));
   check(
@@ -3168,6 +3174,15 @@ function checkClientHeader(label: string, identity: string | undefined): void {
       withRejection.error.message === "An invented refusal." &&
       JSON.stringify(withRejection.error.rejection) === JSON.stringify({ summary: "An invented summary." }) &&
       withRejection.error_detail === "An invented refusal.",
+  );
+  // A rejection that is a list is no record: the status keeps it in the error's details and gives no rejection.
+  const listedRejection = await statusOf({
+    error: { code: "VALIDATION_ERROR", message: "An invented refusal.", details: { rejection: [{ summary: "An invented summary." }] } },
+  });
+  check(
+    "a failed status whose rejection is a list keeps it in details and gives no rejection",
+    listedRejection.error?.rejection === undefined &&
+      JSON.stringify(listedRejection.error?.details) === JSON.stringify({ rejection: [{ summary: "An invented summary." }] }),
   );
   const withoutRejection = await statusOf({ error: { code: "VALIDATION_ERROR", message: "An invented refusal." } });
   check(
