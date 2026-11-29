@@ -2876,6 +2876,24 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     );
     check("none of them warns", emitted.length === 0);
 
+    // Object types that keep their maps but none of them `fields` yet, beside `relations`, are XMD by both its maps;
+    // `xmd_version` never excuses a root key no XMD schema has.
+    const TWO_MAPS = '{"objects": {"Gadget": {"description": "Fields to come."}}, "relations": {}}';
+    emitted.length = 0;
+    check(
+      "object types without fields beside relations go as XMD, unwarned",
+      (await sent((c) => c.admin.createInstance("c", "n", TWO_MAPS, SchemaType.JSON))) === asXmdObject(TWO_MAPS) &&
+        emitted.length === 0,
+    );
+    const VERSIONED =
+      '{"xmd_version": "v1", "type": "object", "objects": {"Gadget": {"fields": {"label": {"type": "str"}}}}}';
+    emitted.length = 0;
+    check(
+      "xmd_version beside a JSON Schema root keyword keeps the JSON Schema route and warns",
+      (await sent((c) => c.admin.createInstance("c", "n", VERSIONED, SchemaType.JSON))) === asJsonSchema(VERSIONED) &&
+        emitted.length === 1,
+    );
+
     // A value YAML would read otherwise: a float default JSON writes with an exponent, and a string default holding a
     // character YAML folds. Both reach the schema as JSON gave them.
     const EXACT = '{"objects": {"Gauge": {"fields": {"reading": {"type": "float", "default": 1e-7}, ' +
@@ -3184,6 +3202,11 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     listedRejection.error?.rejection === undefined &&
       JSON.stringify(listedRejection.error?.details) === JSON.stringify({ rejection: [{ summary: "An invented summary." }] }),
   );
+  // The status's `rejection` comes from `details.rejection` alone, never from a field of that name the error carries.
+  const topLevel = await statusOf({
+    error: { code: "VALIDATION_ERROR", message: "An invented refusal.", rejection: ["invalid"] },
+  });
+  check("a failed status's error takes its rejection from details alone", topLevel.error?.rejection === undefined);
   const withoutRejection = await statusOf({ error: { code: "VALIDATION_ERROR", message: "An invented refusal." } });
   check(
     "a failed status without details carries its error, rejection undefined",
@@ -3423,6 +3446,14 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     [
       "an escaped lone surrogate in an enum's values",
       '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "enum": ["teal", "a\\ud800b"]}}}}, "relations": {}}',
+    ],
+    [
+      "an escaped lone surrogate whose root member a later duplicate of its name hides",
+      '{"title": "\\ud800", "title": "Valid", "objects": {"Gadget": {"fields": {"label": {"type": "str"}}}}, "relations": {}}',
+    ],
+    [
+      "an escaped lone surrogate whose nested member a later duplicate of its name hides",
+      '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "\\ud800", "default": "teal"}}}}, "relations": {}}',
     ],
   ];
   for (const [label, text] of unpaired) {

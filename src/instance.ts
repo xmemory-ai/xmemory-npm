@@ -322,8 +322,11 @@ function writeError(error: unknown): WriteError | null {
   const message = own(error, "message");
   const details = own(error, "details");
   const rejection = isRecord(details) ? own(details, "rejection") : undefined;
+  // `rejection` is the status's own field, filled from `details.rejection` alone, whatever else the error carries.
+  const rest: Record<string, unknown> = { ...error };
+  delete rest["rejection"];
   return {
-    ...error,
+    ...rest,
     code: typeof code === "string" ? code : null,
     message: typeof message === "string" ? message : null,
     ...(isRecord(rejection) ? { rejection } : {}),
