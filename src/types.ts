@@ -1530,7 +1530,7 @@ export function buildInstanceSchema(
   }
   const xmd = xmdJsonObject(schemaText);
   if (xmd !== null) {
-    if (holdsLoneSurrogate(xmd)) {
+    if (holdsLoneSurrogate(schemaText)) {
       throw new Error(LONE_SURROGATE_REFUSED);
     }
     const objects = Object.hasOwn(xmd, "objects") ? xmd["objects"] : undefined;

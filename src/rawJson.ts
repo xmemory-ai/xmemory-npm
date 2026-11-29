@@ -21,7 +21,7 @@ export class RawJson {
 const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
 
 /**
- * `text` with each lone UTF-16 code unit written as its JSON escape. The decoded values hold none (`holdsLoneSurrogate`
+ * `text` with each lone UTF-16 code unit written as its JSON escape. The text's strings hold none (`holdsLoneSurrogate`
  * refused them), so a lone unit here is the literal half of a pair whose other half the text escapes; a request's UTF-8
  * would turn that half into U+FFFD, and its escape keeps the pair. Valid JSON holds one only inside a string, so no
  * number token changes.
@@ -30,29 +30,19 @@ function escapeLoneUnits(text: string): string {
   return text.replace(/[\uD800-\uDFFF]/gu, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
+/** A JSON string token: valid JSON writes `"` and `\\` inside a string only escaped. */
+const STRING_TOKEN = /"(?:[^"\\]|\\.)*"/gu;
+
 /**
- * Whether a parsed JSON value holds a lone surrogate in a name or a string, an escaped one in the text included, since
- * parsing decodes it. Walked with a stack of its own, so a deeply nested schema cannot exhaust the call stack.
+ * Whether valid JSON `text` holds a lone surrogate in a name or a string as the text writes it, escaped or as the
+ * character. Each string token is decoded on its own, so a member whose name a later duplicate hides from the parsed
+ * value is checked too, since the text is what is sent; a pair written half escaped and half as the character decodes
+ * whole.
  */
-export function holdsLoneSurrogate(value: unknown): boolean {
-  const pending: unknown[] = [value];
-  while (pending.length > 0) {
-    const next = pending.pop();
-    if (typeof next === "string") {
-      if (LONE_SURROGATE.test(next)) {
-        return true;
-      }
-    } else if (Array.isArray(next)) {
-      for (const item of next) {
-        pending.push(item);
-      }
-    } else if (isRecord(next)) {
-      for (const [name, member] of Object.entries(next)) {
-        if (LONE_SURROGATE.test(name)) {
-          return true;
-        }
-        pending.push(member);
-      }
+export function holdsLoneSurrogate(text: string): boolean {
+  for (const token of text.match(STRING_TOKEN) ?? []) {
+    if (LONE_SURROGATE.test(JSON.parse(token) as string)) {
+      return true;
     }
   }
   return false;
