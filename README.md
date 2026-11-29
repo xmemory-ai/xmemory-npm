@@ -107,7 +107,9 @@ object. That text goes into the request as it
 is, so every value reaches the schema as JSON gave it, each number by its own
 token: `1.0` stays a float, and an integer past 2^53 stays exact. A schema
 whose names or strings hold an unpaired UTF-16 surrogate is refused with an
-error before any request, since xmemory cannot take one. Text passed as
+error before any request, since xmemory cannot take one, and
+`updateInstanceSchema` and `dryRunMigration` refuse one with no object type
+before any request too, since an instance's schema needs one. Text passed as
 `SchemaType.YML` is sent unchanged, for the server to read as YAML, which
 refuses JSON indented with tabs: pass XMD written as JSON as `SchemaType.JSON`.
 Any other text passed as `SchemaType.JSON` is sent as JSON Schema, which is
@@ -228,7 +230,8 @@ Every data operation — `read`, `write`, `writeAsync`, `writeStatus`, `extract`
 `console_url`, the deep link to that call's trace. It is per operation rather than per
 record, and `null` when the server has no console configured.
 
-Options: `{ extractionLogic?, scope?, timeoutMs? }`. Every text write uses deep
+Options: `{ extractionLogic?, scope?, timeoutMs? }`. When `extractionLogic` is
+omitted, the API's own default applies. Every text write uses deep
 extraction; one sent `extractionLogic: "fast"` notes this in its `warnings`. A
 structured write, below, does no extraction.
 See [Scoped writes](#scoped-writes) for `scope` and its `mode`.
@@ -792,7 +795,8 @@ Things to know before reaching for it:
 
 ### `inst.extract(text, options?)` → `ExtractResult`
 
-Extract objects from text without storing them. Extraction is Deep; one sent
+Extract objects from text without storing them. When `extractionLogic` is
+omitted, the API's own default applies. Extraction is Deep; one sent
 `extractionLogic: "fast"` gets the Deep result, and the server's note on the
 ignored `"fast"` is not part of `extract`'s result.
 
