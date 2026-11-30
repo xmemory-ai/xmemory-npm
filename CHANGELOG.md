@@ -2,6 +2,18 @@
 
 All notable changes to the `xmemory` npm package are documented here.
 
+## 3.26.1
+
+The write options show editors and type checkers the options they document.
+
+### Changed
+
+- `WriteOptions`, which `write` and `writeAsync` take, leaves out an option
+  kept for the server's own use, so editors no longer offer it. A call made
+  with the documented options type-checks as before and sends the request it
+  sent before. A call that passes the left-out option still runs and still
+  sends it, but a type checker now reports it.
+
 ## 3.26.0
 
 Schema text sent as XMD when it is XMD, and typed write refusals.

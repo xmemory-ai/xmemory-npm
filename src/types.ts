@@ -1278,7 +1278,6 @@ export interface ReadOptions {
 
 export interface WriteOptions {
   extractionLogic?: ExtractionLogic;
-  diffEngine?: boolean;
   /**
    * Anchor a text write to a set of concrete existing objects, confining it to
    * them. Text writes only — the `WriteMutation[]` overload takes
