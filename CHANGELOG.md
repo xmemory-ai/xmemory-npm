@@ -2,18 +2,16 @@
 
 All notable changes to the `xmemory` npm package are documented here.
 
-## 3.26.1
+## 3.27.0
 
-The write options show editors and type checkers the options they document.
+The write options mark an option kept for the server's own use as deprecated.
 
-### Changed
+### Deprecated
 
-- `WriteOptions`, which `write` and `writeAsync` take, leaves out an option
-  kept for the server's own use, so editors no longer offer it. A call made
-  with the documented options type-checks as before and sends the request it
-  sent before. A call that passes the left-out option still runs and still
-  sends it; a type checker now reports it where the options are an object
-  literal or typed as `WriteOptions`.
+- `WriteOptions`, which `write` and `writeAsync` take, marks an option kept for
+  the server's own use as deprecated, so editors show it struck through. Its
+  type is unchanged: every call that type-checked against 3.26.0 still does,
+  and every call sends the request it sent before.
 
 ## 3.26.0
 

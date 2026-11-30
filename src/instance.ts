@@ -82,14 +82,10 @@ function checkTargets(mutations: readonly WriteMutation[]): void {
   });
 }
 
-// The options the write methods take. `WriteOptions`, the type callers see, leaves out an option kept for the
-// server's own use; the methods still take it and send it, so a call that passes it works as before.
-type AcceptedWriteOptions = WriteOptions & { diffEngine?: boolean };
-
 /** Build the shared `/write` + `/write_async` request body for either input mode. */
 function buildWriteBody(
   input: string | readonly WriteMutation[],
-  options?: AcceptedWriteOptions,
+  options?: WriteOptions,
 ): Record<string, unknown> {
   if (typeof input !== "string") {
     if (input.length === 0) {
@@ -444,7 +440,7 @@ export class InstanceHandle {
    */
   async write(text: string, options?: WriteOptions): Promise<WriteResult>;
   async write(mutations: readonly WriteMutation[], options?: RequestOptions): Promise<WriteResult>;
-  async write(input: string | readonly WriteMutation[], options?: AcceptedWriteOptions): Promise<WriteResult> {
+  async write(input: string | readonly WriteMutation[], options?: WriteOptions): Promise<WriteResult> {
     return withWarnings(
       withConsoleUrl(
         await this._requestOne<Omit<WriteResult, "console_url"> & { console_url?: string | null }>(
@@ -471,10 +467,7 @@ export class InstanceHandle {
    */
   async writeAsync(text: string, options?: WriteOptions): Promise<AsyncWriteResult>;
   async writeAsync(mutations: readonly WriteMutation[], options?: RequestOptions): Promise<AsyncWriteResult>;
-  async writeAsync(
-    input: string | readonly WriteMutation[],
-    options?: AcceptedWriteOptions,
-  ): Promise<AsyncWriteResult> {
+  async writeAsync(input: string | readonly WriteMutation[], options?: WriteOptions): Promise<AsyncWriteResult> {
     const result = await this._requestOne<Omit<AsyncWriteResult, "trace_id" | "console_url"> & {
       trace_id?: string | null;
       console_url?: string | null;

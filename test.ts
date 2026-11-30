@@ -178,35 +178,33 @@ function mockFetch(
 }
 
 // ---------------------------------------------------------------------------
-// Test: WriteOptions offers the documented options alone, each with its type
+// Test: WriteOptions keeps every option 3.26.0 declared, the one kept for the server's own use deprecated
 // ---------------------------------------------------------------------------
 
 {
-  // tsc checks these lines: the keys are exactly the documented ones, and a literal naming the option kept for the
-  // server's own use does not type-check.
-  type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-  const onlyDocumented: Same<keyof WriteOptions, "extractionLogic" | "scope" | "timeoutMs"> = true;
-  // The documented options exactly, modifiers included: a type checker's identity, which tells `readonly` apart.
+  // tsc checks these lines: the options are exactly the ones 3.26.0 declared, modifiers included (a type checker's
+  // identity, which tells `readonly` apart), so a call that type-checked against 3.26.0 still does.
   type Exactly<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
-  const exactShape: Exactly<
+  const sameShape: Exactly<
     WriteOptions,
-    { extractionLogic?: ExtractionLogic; scope?: WriteScope; timeoutMs?: number }
+    { extractionLogic?: ExtractionLogic; diffEngine?: boolean; scope?: WriteScope; timeoutMs?: number }
   > = true;
-  const documented: Required<WriteOptions> = {
-    extractionLogic: "deep",
-    scope: { objects: [{ type: "Person", key: { name: "Alice Johnson" } }], mode: "drop" },
-    timeoutMs: 1_000,
-  };
-  // @ts-expect-error the option is not offered
-  const hidden: WriteOptions = { diffEngine: true };
+  const kept: WriteOptions = { diffEngine: true };
+  // The option kept for the server's own use is marked deprecated where it is declared, so editors strike it through;
+  // the published declarations carry the same comment.
+  const declared = readFileSync(new URL("./src/types.ts", import.meta.url), "utf-8");
+  const writeOptions = declared.slice(declared.indexOf("export interface WriteOptions {"));
+  const option = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*diffEngine\?: boolean;/.exec(
+    writeOptions.slice(0, writeOptions.indexOf("\n}")),
+  );
   check(
-    "WriteOptions: documented options only",
-    onlyDocumented && exactShape && documented.timeoutMs === 1_000 && hidden !== null,
+    "WriteOptions: every option 3.26.0 declared and the one kept for the server deprecated",
+    sameShape && kept.diffEngine === true && option !== null && option[1].includes("@deprecated"),
   );
 }
 
 // ---------------------------------------------------------------------------
-// Test: the option WriteOptions leaves out is still sent as before
+// Test: the deprecated option is still sent as before
 // ---------------------------------------------------------------------------
 
 {
@@ -221,12 +219,10 @@ function mockFetch(
   const c = new XmemoryClient({ url: "http://localhost:1", apiKey: "t" });
   const inst = c.instance("test-inst");
 
-  // @ts-expect-error not offered, still taken
   await inst.write("hello", { diffEngine: true });
   check("write: the option kept for the server is still sent", capturedBody["use_diff_engine"] === true);
   check("write: no second wire key for the option", !("diff_engine" in capturedBody));
 
-  // @ts-expect-error not offered, still taken
   await inst.writeAsync("hello", { diffEngine: false });
   check("writeAsync: the option kept for the server is still sent", capturedBody["use_diff_engine"] === false);
   check("writeAsync: no second wire key for the option", !("diff_engine" in capturedBody));
@@ -3403,8 +3399,7 @@ function checkClientHeader(label: string, identity: string | undefined): void {
         return once("mode", "drop" as const);
       },
     };
-    // The option kept for the server's own use is not offered, and is still read once and sent.
-    const options: WriteOptions & { diffEngine?: boolean } = {
+    const options: WriteOptions = {
       get diffEngine() {
         return once("engine", true);
       },

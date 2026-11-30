@@ -1279,6 +1279,11 @@ export interface ReadOptions {
 export interface WriteOptions {
   extractionLogic?: ExtractionLogic;
   /**
+   * @deprecated Kept for the server's own use; leave it unset. A write that
+   * sets it still sends it.
+   */
+  diffEngine?: boolean;
+  /**
    * Anchor a text write to a set of concrete existing objects, confining it to
    * them. Text writes only — the `WriteMutation[]` overload takes
    * `RequestOptions`, so the combination the server rejects will not compile.
