@@ -176,7 +176,26 @@ function mockFetch(
 }
 
 // ---------------------------------------------------------------------------
-// Test: diffEngine option is sent as the use_diff_engine wire key
+// Test: WriteOptions offers the documented options alone, each with its type
+// ---------------------------------------------------------------------------
+
+{
+  // tsc checks these lines: the keys are exactly the documented ones, and a literal naming the option kept for the
+  // server's own use does not type-check.
+  type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+  const onlyDocumented: Same<keyof WriteOptions, "extractionLogic" | "scope" | "timeoutMs"> = true;
+  const documented: Required<WriteOptions> = {
+    extractionLogic: "deep",
+    scope: { objects: [{ type: "Person", key: { name: "Alice Johnson" } }], mode: "drop" },
+    timeoutMs: 1_000,
+  };
+  // @ts-expect-error the option is not offered
+  const hidden: WriteOptions = { diffEngine: true };
+  check("WriteOptions: documented options only", onlyDocumented && documented.timeoutMs === 1_000 && hidden !== null);
+}
+
+// ---------------------------------------------------------------------------
+// Test: the option WriteOptions leaves out is still sent as before
 // ---------------------------------------------------------------------------
 
 {
@@ -191,16 +210,18 @@ function mockFetch(
   const c = new XmemoryClient({ url: "http://localhost:1", apiKey: "t" });
   const inst = c.instance("test-inst");
 
+  // @ts-expect-error not offered, still taken
   await inst.write("hello", { diffEngine: true });
-  check("write: diffEngine sent as use_diff_engine", capturedBody["use_diff_engine"] === true);
-  check("write: no diff_engine wire key", !("diff_engine" in capturedBody));
+  check("write: the option kept for the server is still sent", capturedBody["use_diff_engine"] === true);
+  check("write: no second wire key for the option", !("diff_engine" in capturedBody));
 
+  // @ts-expect-error not offered, still taken
   await inst.writeAsync("hello", { diffEngine: false });
-  check("writeAsync: diffEngine sent as use_diff_engine", capturedBody["use_diff_engine"] === false);
-  check("writeAsync: no diff_engine wire key", !("diff_engine" in capturedBody));
+  check("writeAsync: the option kept for the server is still sent", capturedBody["use_diff_engine"] === false);
+  check("writeAsync: no second wire key for the option", !("diff_engine" in capturedBody));
 
   await inst.write("hello");
-  check("write: use_diff_engine omitted when diffEngine unset", !("use_diff_engine" in capturedBody));
+  check("write: the option is not sent when unset", !("use_diff_engine" in capturedBody));
 
   globalThis.fetch = origFetch;
 }
@@ -3371,7 +3392,8 @@ function checkClientHeader(label: string, identity: string | undefined): void {
         return once("mode", "drop" as const);
       },
     };
-    const options: WriteOptions = {
+    // The option kept for the server's own use is not offered, and is still read once and sent.
+    const options: WriteOptions & { diffEngine?: boolean } = {
       get diffEngine() {
         return once("engine", true);
       },
