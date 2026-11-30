@@ -11,7 +11,7 @@ The write options mark an option kept for the server's own use as deprecated.
 - `WriteOptions`, which `write` and `writeAsync` take, marks an option kept for
   the server's own use as deprecated, so editors show it struck through. Its
   type is unchanged: every call that type-checked against 3.26.0 still does,
-  and every call sends the request it sent before.
+  and every write sends the request body it sent before.
 
 ## 3.26.0
 
