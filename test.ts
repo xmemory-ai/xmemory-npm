@@ -28,6 +28,8 @@ import {
   type WriteOptions,
   type RequestOptions,
   type WriteError,
+  type ExtractionLogic,
+  type WriteScope,
 } from "./src/index.js";
 import { CLIENT_HEADER, buildClientIdentity, withClientHeader } from "./src/client.js";
 import { VERSION } from "./src/version.js";
@@ -184,6 +186,12 @@ function mockFetch(
   // server's own use does not type-check.
   type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
   const onlyDocumented: Same<keyof WriteOptions, "extractionLogic" | "scope" | "timeoutMs"> = true;
+  // The documented options exactly, modifiers included: a type checker's identity, which tells `readonly` apart.
+  type Exactly<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+  const exactShape: Exactly<
+    WriteOptions,
+    { extractionLogic?: ExtractionLogic; scope?: WriteScope; timeoutMs?: number }
+  > = true;
   const documented: Required<WriteOptions> = {
     extractionLogic: "deep",
     scope: { objects: [{ type: "Person", key: { name: "Alice Johnson" } }], mode: "drop" },
@@ -191,7 +199,10 @@ function mockFetch(
   };
   // @ts-expect-error the option is not offered
   const hidden: WriteOptions = { diffEngine: true };
-  check("WriteOptions: documented options only", onlyDocumented && documented.timeoutMs === 1_000 && hidden !== null);
+  check(
+    "WriteOptions: documented options only",
+    onlyDocumented && exactShape && documented.timeoutMs === 1_000 && hidden !== null,
+  );
 }
 
 // ---------------------------------------------------------------------------
