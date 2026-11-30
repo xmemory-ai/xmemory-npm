@@ -1,4 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import ts from "typescript";
 
 import {
   AgentSurface,
@@ -190,16 +194,38 @@ function mockFetch(
     { extractionLogic?: ExtractionLogic; diffEngine?: boolean; scope?: WriteScope; timeoutMs?: number }
   > = true;
   const kept: WriteOptions = { diffEngine: true };
-  // The option kept for the server's own use is marked deprecated where it is declared, so editors strike it through;
-  // the published declarations carry the same comment.
-  const declared = readFileSync(new URL("./src/types.ts", import.meta.url), "utf-8");
-  const writeOptions = declared.slice(declared.indexOf("export interface WriteOptions {"));
-  const option = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*diffEngine\?: boolean;/.exec(
-    writeOptions.slice(0, writeOptions.indexOf("\n}")),
-  );
+  // The option kept for the server's own use is marked deprecated in the declarations both builds publish, so hovering
+  // it shows the note and an editor's completion list strikes it through. Each build's declarations are emitted here
+  // from its own config, as `npm run build` emits them, and TypeScript reads the tag as an editor does: one in a
+  // comment's prose, or in a comment the build drops, is none.
+  const deprecatedIn = (config: string): boolean => {
+    const path = fileURLToPath(new URL(config, import.meta.url));
+    const { config: json } = ts.readConfigFile(path, ts.sys.readFile);
+    const parsed = ts.parseJsonConfigFileContent(json, ts.sys, dirname(path));
+    let declarations = "";
+    ts.createProgram(parsed.fileNames, parsed.options).emit(
+      undefined,
+      (name, text) => {
+        if (name.endsWith("/types.d.ts")) declarations = text;
+      },
+      undefined,
+      true,
+    );
+    const file = ts.createSourceFile("types.d.ts", declarations, ts.ScriptTarget.Latest, true);
+    const options = file.statements.find(
+      (node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === "WriteOptions",
+    );
+    const option = options?.members.find(
+      (member) => member.name !== undefined && ts.isIdentifier(member.name) && member.name.text === "diffEngine",
+    );
+    return option !== undefined && ts.getJSDocDeprecatedTag(option) !== undefined;
+  };
   check(
-    "WriteOptions: every option 3.26.0 declared and the one kept for the server deprecated",
-    sameShape && kept.diffEngine === true && option !== null && option[1].includes("@deprecated"),
+    "WriteOptions: every option 3.26.0 declared and the one kept for the server deprecated in both builds",
+    sameShape &&
+      kept.diffEngine === true &&
+      deprecatedIn("./tsconfig.esm.json") &&
+      deprecatedIn("./tsconfig.cjs.json"),
   );
 }
 
