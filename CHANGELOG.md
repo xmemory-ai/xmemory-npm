@@ -12,7 +12,8 @@ The write options show editors and type checkers the options they document.
   kept for the server's own use, so editors no longer offer it. A call made
   with the documented options type-checks as before and sends the request it
   sent before. A call that passes the left-out option still runs and still
-  sends it, but a type checker now reports it.
+  sends it; a type checker now reports it where the options are an object
+  literal or typed as `WriteOptions`.
 
 ## 3.26.0
 
