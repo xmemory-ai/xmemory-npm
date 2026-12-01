@@ -35,6 +35,22 @@ The values a write could not store as given name one more reason.
   and notes that a structured write giving such a value fails with a 400 naming
   the allowed values.
 
+Every key field required: the notes a schema change gets, and the schema refused
+for an object with no key.
+
+### Added
+
+- `SchemaRejectedError`, a subclass of `XmemoryAPIError`, thrown by
+  `createInstance`, `updateInstanceSchema` and `dryRunMigration` when the server
+  refuses the schema and names the problem; `schemaCode` holds the server's code,
+  as `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY` for an object with no primary key. It
+  keeps `XmemoryAPIError`'s `name`.
+- `onSchemaNotice` on those three calls, and `schema_notices` on the results of
+  `updateInstanceSchema` and `dryRunMigration`: the notes the server attached to
+  the schema, as sent, as `KEY_FIELDS_MADE_REQUIRED` when a key field the schema
+  left optional is stored as required. Without `onSchemaNotice` a note is a Node
+  process warning of type `XmemorySchemaNotice`.
+
 ## 3.28.0
 
 The SDK no longer sends an extraction mode.
