@@ -36,15 +36,15 @@ The values a write could not store as given name one more reason.
   the allowed values.
 
 Every key field required: the notes a schema change gets, and the schema refused
-for an object with no key.
+for an object it adds with no key.
 
 ### Added
 
 - `SchemaRejectedError`, a subclass of `XmemoryAPIError`, thrown by
   `createInstance`, `updateInstanceSchema` and `dryRunMigration` when the server
   refuses the schema and names the problem; `schemaCode` holds the server's code,
-  as `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY` for an object with no primary key. It
-  keeps `XmemoryAPIError`'s `name`.
+  as `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY` for an object it adds with no primary key,
+  or a key it empties. It keeps `XmemoryAPIError`'s `name`.
 - `onSchemaNotice` on those three calls, and `schema_notices` on the results of
   `updateInstanceSchema` and `dryRunMigration`: the notes the server attached to
   the schema, as sent, as `KEY_FIELDS_MADE_REQUIRED` when a key field the schema
