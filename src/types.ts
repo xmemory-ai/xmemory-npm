@@ -183,6 +183,47 @@ export class WriteRejectedError extends XmemoryAPIError {
   }
 }
 
+/**
+ * The `schemaCode` of a schema refused because it adds an object with no primary key, or because the change would
+ * empty one an object has: every object needs a `primary_key`.
+ */
+export const SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY = "xmd_object_primary_key_empty";
+
+/**
+ * Thrown when the server refuses a schema it was sent, in `createInstance`, `updateInstanceSchema` or
+ * `dryRunMigration`, and names the problem. It is an {@link XmemoryAPIError}, so `instanceof XmemoryAPIError` still
+ * holds, and keeps its `name`, `"XmemoryAPIError"`, as {@link WriteRejectedError} does. `schemaCode` is the server's
+ * code for the problem, as {@link SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY} is for an object with no primary key; the
+ * message says which part of the schema to fix.
+ */
+export class SchemaRejectedError extends XmemoryAPIError {
+  constructor(
+    message: string,
+    status: number | undefined,
+    code: string | undefined,
+    details: Record<string, unknown> | null | undefined,
+    retryAfter: number | undefined,
+    /** The server's code for what is wrong with the schema. */
+    public readonly schemaCode: string,
+  ) {
+    super(message, status, code, details, retryAfter);
+  }
+}
+
+/**
+ * The code of the note the server attaches to a schema change when it stored a key field the schema left optional as
+ * required: every key field is required.
+ */
+export const KEY_FIELDS_MADE_REQUIRED = "KEY_FIELDS_MADE_REQUIRED";
+
+/** A note the server attached to a schema change, as it sent it. */
+export interface SchemaNotice {
+  readonly code?: string;
+  readonly message?: string;
+  /** The part of the schema the note is about, when the server names one, as `objects.Ticket.primary_key`. */
+  readonly field?: string | null;
+}
+
 export class XmemoryHealthCheckError extends XmemoryAPIError {
   constructor(message: string, status?: number) {
     super(message, status);
@@ -241,6 +282,9 @@ export interface InstanceInfo {
   readonly prior_version?: number | null;
   readonly new_version?: number | null;
   readonly migration_warnings?: string[] | null;
+  // The notes the server attached to the schema `updateInstanceSchema` sent, as it sent them, as
+  // `KEY_FIELDS_MADE_REQUIRED`; empty when it sent none. Absent from other calls' instance info.
+  readonly schema_notices?: SchemaNotice[];
 }
 
 /**
@@ -1078,6 +1122,8 @@ export interface DryRunResult {
   readonly warnings: string[];
   readonly plan_summary: PlanSummary;
   readonly requires_metadata_sync: boolean;
+  /** The notes the server attached to the schema it was sent, as it sent them; empty when it sent none. */
+  readonly schema_notices: SchemaNotice[];
 }
 
 export interface MigrationRecord {
@@ -1307,6 +1353,8 @@ export interface CreateInstanceOptions {
   description?: string;
   schemaDescription?: string;
   timeoutMs?: number;
+  /** Called with each note the server attached to the schema; see {@link SchemaNotice}. */
+  onSchemaNotice?: SchemaNoticeHandler;
 }
 
 export interface GenerateSchemaOptions {
@@ -1399,13 +1447,24 @@ export interface UpdateInstanceSchemaOptions {
   /** Authorise ops that drop data (remove object/field, lossy type cast). */
   confirmDestructive?: boolean;
   timeoutMs?: number;
+  /** Called with each note the server attached to the schema; see {@link SchemaNotice}. */
+  onSchemaNotice?: SchemaNoticeHandler;
 }
 
 export interface DryRunMigrationOptions {
   migrationPlan?: MigrationPlan | Record<string, unknown>;
   confirmDestructive?: boolean;
   timeoutMs?: number;
+  /** Called with each note the server attached to the schema; see {@link SchemaNotice}. */
+  onSchemaNotice?: SchemaNoticeHandler;
 }
+
+/**
+ * Receives each note the server attaches to a schema change. Without one, a note is emitted as a Node process warning
+ * of type `XmemorySchemaNotice` where `process.emitWarning` exists, so a note on `createInstance`, which returns an
+ * instance handle, is not lost.
+ */
+export type SchemaNoticeHandler = (notice: SchemaNotice) => void;
 
 export interface ListMigrationsOptions {
   limit?: number;
@@ -1454,6 +1513,12 @@ export interface InternalRequestOptions {
    * carries none of its own.
    */
   write?: boolean;
+  /**
+   * A call that sends a schema (`createInstance`, `updateInstanceSchema`, `dryRunMigration`): an error naming its
+   * schema problem in `details.error_code` throws a {@link SchemaRejectedError}, and its one item gets the
+   * response's `warnings` as `schema_notices`.
+   */
+  schema?: boolean;
 }
 
 export type RequestOneFn = <T>(method: string, path: string, options?: InternalRequestOptions) => Promise<T>;

@@ -116,6 +116,38 @@ Any other text passed as `SchemaType.JSON` is sent as JSON Schema, which is
 deprecated: the call emits a `DeprecationWarning` (in Node), and you should send
 an XMD schema instead.
 
+### Keys
+
+Every object needs a `primary_key`: the fields that tell one of its records from
+another, such as a name or a code the text states. Every key field is required,
+so mark it `required: true`.
+
+- A key field the schema leaves optional is stored as required.
+  `createInstance`, `updateInstanceSchema` and `dryRunMigration` hand each note
+  the server attaches to `onSchemaNotice`, and its `code` is
+  `KEY_FIELDS_MADE_REQUIRED`; the results of the last two carry the same notes
+  in `schema_notices`. Without `onSchemaNotice`, a note is a Node process
+  warning of type `XmemorySchemaNotice`. Nothing needs fixing; marking the field
+  required stops the note.
+- A schema that adds an object with no `primary_key`, or a change that empties
+  an object's key, is refused with a `SchemaRejectedError` (an
+  `XmemoryAPIError`) whose `schemaCode` is
+  `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY`. The message names the object: give it
+  a key and send the schema again.
+
+```typescript
+import { SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY, SchemaRejectedError } from "xmemory";
+
+try {
+  await xm.admin.updateInstanceSchema(instanceId, newYml, SchemaType.YML);
+} catch (e) {
+  if (e instanceof SchemaRejectedError && e.schemaCode === SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY) {
+    console.error(e.message); // names the object to give a primary_key, then send the schema again
+  }
+  throw e;
+}
+```
+
 ### Generate schema
 
 ```typescript
