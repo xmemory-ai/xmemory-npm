@@ -230,13 +230,7 @@ Every data operation — `read`, `write`, `writeAsync`, `writeStatus`, `extract`
 `console_url`, the deep link to that call's trace. It is per operation rather than per
 record, and `null` when the server has no console configured.
 
-Options: `{ extractionLogic?, scope?, timeoutMs? }`. When `extractionLogic` is
-omitted, the API's own default applies. Upgrading the SDK alone does not
-change how an existing caller's writes are extracted: an API from before
-Deep-only extraction defaults an omitted `extractionLogic` to `"fast"`, which
-the SDK sent before. On an API with Deep-only extraction, every text write uses
-deep extraction; one sent `extractionLogic: "fast"` notes this in its
-`warnings`. A structured write, below, does no extraction.
+Options: `{ scope?, timeoutMs? }`. A structured write, below, does no extraction.
 See [Scoped writes](#scoped-writes) for `scope` and its `mode`.
 
 Or pass a `WriteMutation[]` for **structured writes** — deterministic, LLM-free
@@ -341,9 +335,8 @@ code for: read `error_detail` then, which is unchanged.
 `write` and `writeAsync` results, and `writeStatus`, carry `warnings`: the
 notes the server attached to the write, each an object with `code` and
 `message` as the server sent it. The array is empty when it sent none. A note
-the server sends with a `writeAsync` submission, such as the one on an
-ignored `"fast"`, is in that result's `warnings`, not in a later
-`writeStatus`, which carries the status's own notes.
+the server sends with a `writeAsync` submission is in that result's
+`warnings`, not in a later `writeStatus`, which carries the status's own notes.
 
 ### Write ordering
 
@@ -798,10 +791,7 @@ Things to know before reaching for it:
 
 ### `inst.extract(text, options?)` → `ExtractResult`
 
-Extract objects from text without storing them. When `extractionLogic` is
-omitted, the API's own default applies. On an API with Deep-only extraction,
-extraction is Deep; one sent `extractionLogic: "fast"` gets the Deep result, and the server's note on the
-ignored `"fast"` is not part of `extract`'s result.
+Extract objects from text without storing them. Options: `{ timeoutMs? }`.
 
 ```typescript
 const result = await inst.extract("Dave is an engineer in Tokyo.");

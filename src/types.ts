@@ -11,6 +11,10 @@ import { RawJson, holdsLoneSurrogate, isRecord } from "./rawJson.js";
 export const SchemaType = { YML: 0, JSON: 1 } as const;
 export type SchemaTypeValue = (typeof SchemaType)[keyof typeof SchemaType];
 
+/**
+ * @deprecated The server runs one extraction pipeline for every write and
+ * extract, so there is no mode to choose; the SDK no longer sends it.
+ */
 export type ExtractionLogic = "fast" | "deep";
 export type ReadMode = "single-answer" | "raw-tables" | "xresponse";
 
@@ -1277,6 +1281,10 @@ export interface ReadOptions {
 }
 
 export interface WriteOptions {
+  /**
+   * @deprecated Ignored: the server runs one extraction pipeline for every
+   * write and extract. The SDK accepts it and does not send it.
+   */
   extractionLogic?: ExtractionLogic;
   /**
    * @deprecated Kept for the server's own use; leave it unset. A write that
@@ -1293,6 +1301,10 @@ export interface WriteOptions {
 }
 
 export interface ExtractOptions {
+  /**
+   * @deprecated Ignored: the server runs one extraction pipeline for every
+   * write and extract. The SDK accepts it and does not send it.
+   */
   extractionLogic?: ExtractionLogic;
   timeoutMs?: number;
 }

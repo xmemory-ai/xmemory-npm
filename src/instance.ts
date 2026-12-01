@@ -103,11 +103,10 @@ function buildWriteBody(
     return { structured_mutations: input };
   }
   const body: Record<string, unknown> = { text: input };
-  // Each option read once, so a getter answers once, and sent only when the caller gives one.
-  const extractionLogic = options?.extractionLogic;
+  // Each option read once, so a getter answers once, and sent only when the caller gives one. `extractionLogic` is
+  // deprecated and never read or sent.
   const diffEngine = options?.diffEngine;
   const givenScope = options?.scope;
-  if (extractionLogic != null) body.extraction_logic = extractionLogic;
   if (diffEngine != null) body.use_diff_engine = diffEngine;
   if (givenScope != null) {
     const scope: Record<string, unknown> = { objects: serializeScopeObjects(givenScope.objects) };
@@ -411,8 +410,7 @@ export class InstanceHandle {
    * or a `WriteMutation[]` to apply deterministic, LLM-free create / update /
    * delete edits (applied in array order; later mutations may reference
    * objects created earlier in the batch, and a `null` value in a mutation's
-   * `values` clears that field). `extractionLogic` only applies to the text
-   * form.
+   * `values` clears that field). The deprecated `extractionLogic` is ignored.
    *
    * Pass `scope` — a `WriteScope` of concrete objects, each named by its
    * user-defined primary key — to anchor a text write to them. The write is
@@ -497,9 +495,7 @@ export class InstanceHandle {
 
   async extract(text: string, options?: ExtractOptions): Promise<ExtractResult> {
     const body: Record<string, unknown> = { text };
-    // Read once, so a getter answers once, and sent only when the caller gives one.
-    const extractionLogic = options?.extractionLogic;
-    if (extractionLogic != null) body.extraction_logic = extractionLogic;
+    // `extractionLogic` is deprecated and never read or sent.
     return withConsoleUrl(
       await this._requestOne<Omit<ExtractResult, "console_url"> & { console_url?: string | null }>(
         "POST",
