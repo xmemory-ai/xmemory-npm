@@ -1072,6 +1072,16 @@ try {
 }
 ```
 
+A write is refused this way when a record it names leaves out part of its key, a
+record it creates leaves out a required field that has no default, or an update
+would clear a required field. Nothing of it is stored. The message gives one
+line per incomplete record with its fix, and `rejection` holds the same facts as
+fields (`records`, each with what is `missing` and its `fix`). Fix each record,
+stating what is missing or leaving the record out, and send the whole write
+again; the same write sent unchanged is refused again. A `writeAsync` write
+refused this way reports `failed` from `writeStatus`, with the same `rejection`
+on its `error`.
+
 ```typescript
 import { XmemoryClient, XmemoryAPIError, XmemoryHealthCheckError } from "xmemory";
 
