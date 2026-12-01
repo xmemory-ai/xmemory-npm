@@ -1,2 +1,2 @@
 /** Package version. Kept in sync with `package.json` — a test asserts they match. */
-export const VERSION = "3.28.0";
+export const VERSION = "3.29.0";
