@@ -30,6 +30,7 @@ import {
   type WriteResult,
   type WriteStatusResult,
   type WriteOptions,
+  type ExtractOptions,
   type RequestOptions,
   type WriteError,
   type ExtractionLogic,
@@ -182,7 +183,7 @@ function mockFetch(
 }
 
 // ---------------------------------------------------------------------------
-// Test: WriteOptions keeps every option 3.26.0 declared, the one kept for the server's own use deprecated
+// Test: the write and extract options keep every option 3.26.0 declared, the deprecated ones marked so
 // ---------------------------------------------------------------------------
 
 {
@@ -193,12 +194,15 @@ function mockFetch(
     WriteOptions,
     { extractionLogic?: ExtractionLogic; diffEngine?: boolean; scope?: WriteScope; timeoutMs?: number }
   > = true;
-  const kept: WriteOptions = { diffEngine: true };
-  // The option kept for the server's own use is marked deprecated in the declarations both builds publish, so hovering
-  // it shows the note and an editor's completion list strikes it through. Each build's declarations are emitted here
-  // from its own config, as `npm run build` emits them, and TypeScript reads the tag as an editor does: one in a
-  // comment's prose, or in a comment the build drops, is none.
-  const deprecatedIn = (config: string): boolean => {
+  const sameExtractShape: Exactly<ExtractOptions, { extractionLogic?: ExtractionLogic; timeoutMs?: number }> = true;
+  const sameLogic: Exactly<ExtractionLogic, "fast" | "deep"> = true;
+  const kept: WriteOptions = { diffEngine: true, extractionLogic: "fast" };
+  const keptExtract: ExtractOptions = { extractionLogic: "deep" };
+  // The option kept for the server's own use, the ignored extraction mode and its type are marked deprecated in the
+  // declarations both builds publish, so hovering one shows the note and an editor's completion list strikes it
+  // through. Each build's declarations are emitted here from its own config, as `npm run build` emits them, and
+  // TypeScript reads the tag as an editor does: one in a comment's prose, or in a comment the build drops, is none.
+  const declarationsOf = (config: string): ts.SourceFile => {
     const path = fileURLToPath(new URL(config, import.meta.url));
     const { config: json } = ts.readConfigFile(path, ts.sys.readFile);
     const parsed = ts.parseJsonConfigFileContent(json, ts.sys, dirname(path));
@@ -211,22 +215,51 @@ function mockFetch(
       undefined,
       true,
     );
-    const file = ts.createSourceFile("types.d.ts", declarations, ts.ScriptTarget.Latest, true);
+    return ts.createSourceFile("types.d.ts", declarations, ts.ScriptTarget.Latest, true);
+  };
+  const optionDeprecated = (file: ts.SourceFile, interfaceName: string, optionName: string): boolean => {
     const options = file.statements.find(
-      (node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === "WriteOptions",
+      (node): node is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(node) && node.name.text === interfaceName,
     );
     const option = options?.members.find(
-      (member) => member.name !== undefined && ts.isIdentifier(member.name) && member.name.text === "diffEngine",
+      (member) => member.name !== undefined && ts.isIdentifier(member.name) && member.name.text === optionName,
     );
     return option !== undefined && ts.getJSDocDeprecatedTag(option) !== undefined;
   };
-  check(
-    "WriteOptions: every option 3.26.0 declared and the one kept for the server deprecated in both builds",
-    sameShape &&
-      kept.diffEngine === true &&
-      deprecatedIn("./tsconfig.esm.json") &&
-      deprecatedIn("./tsconfig.cjs.json"),
-  );
+  const typeDeprecated = (file: ts.SourceFile, typeName: string): boolean => {
+    const alias = file.statements.find(
+      (node): node is ts.TypeAliasDeclaration => ts.isTypeAliasDeclaration(node) && node.name.text === typeName,
+    );
+    return alias !== undefined && ts.getJSDocDeprecatedTag(alias) !== undefined;
+  };
+  for (const config of ["./tsconfig.esm.json", "./tsconfig.cjs.json"]) {
+    const file = declarationsOf(config);
+    check(
+      `WriteOptions: every option 3.26.0 declared and the one kept for the server deprecated (${config})`,
+      sameShape && kept.diffEngine === true && optionDeprecated(file, "WriteOptions", "diffEngine"),
+    );
+    check(
+      `WriteOptions: extractionLogic kept and deprecated (${config})`,
+      kept.extractionLogic === "fast" && optionDeprecated(file, "WriteOptions", "extractionLogic"),
+    );
+    check(
+      `ExtractOptions: every option 3.26.0 declared and extractionLogic deprecated (${config})`,
+      sameExtractShape &&
+        keptExtract.extractionLogic === "deep" &&
+        optionDeprecated(file, "ExtractOptions", "extractionLogic"),
+    );
+    check(
+      `ExtractionLogic: still exported with its 3.26.0 members and deprecated (${config})`,
+      sameLogic && typeDeprecated(file, "ExtractionLogic"),
+    );
+    // The other documented options stay undeprecated.
+    check(
+      `scope, timeoutMs not deprecated (${config})`,
+      !optionDeprecated(file, "WriteOptions", "scope") &&
+        !optionDeprecated(file, "WriteOptions", "timeoutMs") &&
+        !optionDeprecated(file, "ExtractOptions", "timeoutMs"),
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -3342,7 +3375,7 @@ function checkClientHeader(label: string, identity: string | undefined): void {
 }
 
 // ---------------------------------------------------------------------------
-// extraction_logic is sent only when the caller gives one
+// extraction_logic is never sent, whether or not the caller gives extractionLogic
 // ---------------------------------------------------------------------------
 
 {
@@ -3353,15 +3386,33 @@ function checkClientHeader(label: string, identity: string | undefined): void {
   check("a default writeAsync sends no extraction_logic", !("extraction_logic" in queued));
   const extracted = await sentOf((c) => c.instance("i").extract("A teal gadget."));
   check("a default extract sends no extraction_logic", !("extraction_logic" in extracted));
-  // Each call sends the extraction_logic it is given, either literal, as it is: a "fast" sent is what a server warns on.
+  // The deprecated option is accepted with either literal and ignored: the body is the one sent without it.
   for (const given of ["deep", "fast"] as const) {
     const options = { extractionLogic: given };
     const written = await sentOf((c) => c.instance("i").write("A teal gadget.", options));
-    check(`a write sends the extraction_logic "${given}" it is given`, written.extraction_logic === given);
+    check(`a write given extractionLogic "${given}" sends no extraction_logic`, !("extraction_logic" in written));
+    check(
+      `a write given extractionLogic "${given}" sends the default body`,
+      JSON.stringify(written) === JSON.stringify(write),
+    );
     const queuedGiven = await sentOf((c) => c.instance("i").writeAsync("A teal gadget.", options));
-    check(`a writeAsync sends the extraction_logic "${given}" it is given`, queuedGiven.extraction_logic === given);
+    check(
+      `a writeAsync given extractionLogic "${given}" sends no extraction_logic`,
+      !("extraction_logic" in queuedGiven),
+    );
+    check(
+      `a writeAsync given extractionLogic "${given}" sends the default body`,
+      JSON.stringify(queuedGiven) === JSON.stringify(queued),
+    );
     const extractedGiven = await sentOf((c) => c.instance("i").extract("A teal gadget.", options));
-    check(`an extract sends the extraction_logic "${given}" it is given`, extractedGiven.extraction_logic === given);
+    check(
+      `an extract given extractionLogic "${given}" sends no extraction_logic`,
+      !("extraction_logic" in extractedGiven),
+    );
+    check(
+      `an extract given extractionLogic "${given}" sends the default body`,
+      JSON.stringify(extractedGiven) === JSON.stringify(extracted),
+    );
   }
 }
 
@@ -3391,7 +3442,7 @@ function checkClientHeader(label: string, identity: string | undefined): void {
   check("a name that reads like a placeholder stays the name", created.body.name === lookalike);
   check("the schema keeps its own place beside such a name", created.raw.includes('"value":{"objects": {"Gauge"'));
 
-  // Each extraction option is read once: a getter answers once, and its value is what is sent.
+  // The deprecated extraction option is never read: a getter on it is not called, and nothing is sent for it.
   for (const [name, call] of [
     ["write", (c: XmemoryClient, o: WriteOptions) => c.instance("i").write("A teal gadget.", o)],
     ["writeAsync", (c: XmemoryClient, o: WriteOptions) => c.instance("i").writeAsync("A teal gadget.", o)],
@@ -3401,12 +3452,12 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     const options: WriteOptions = {
       get extractionLogic() {
         reads += 1;
-        return reads === 1 ? ("fast" as const) : undefined;
+        return "fast" as const;
       },
     };
     const sent = (await captureRequest((c) => call(c, options), { write_id: "w-1" })).body;
-    check(`${name} reads extractionLogic once`, reads === 1);
-    check(`${name} sends the extractionLogic its one read gave`, sent.extraction_logic === "fast");
+    check(`${name} does not read extractionLogic`, reads === 0);
+    check(`${name} sends no extraction_logic for a getter`, !("extraction_logic" in sent));
   }
 
   // A write's other options are read once too, a scope's objects and mode among them, and what each read gave

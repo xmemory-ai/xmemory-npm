@@ -2,6 +2,25 @@
 
 All notable changes to the `xmemory` npm package are documented here.
 
+## 3.28.0
+
+The SDK no longer sends an extraction mode.
+
+### Changed
+
+- `write`, `writeAsync` and `extract` never send `extraction_logic`, whether
+  or not you pass `extractionLogic`. The server runs one extraction pipeline
+  for every write and extract, so the mode has no effect there, and a request
+  that sent `"fast"` came back with a warning. A self-hosted server from before
+  that change runs its own default for a write that sends no mode.
+
+### Deprecated
+
+- `extractionLogic` in `WriteOptions` and `ExtractOptions`, and the
+  `ExtractionLogic` type, are marked deprecated, so editors show them struck
+  through. Their types are unchanged: every call that type-checked against
+  3.27.0 still does, and passing `extractionLogic` is accepted and ignored.
+
 ## 3.27.0
 
 The write options mark an option kept for the server's own use as deprecated.
