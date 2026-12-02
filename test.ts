@@ -1455,6 +1455,42 @@ check("inst.applyPendingDecisions", typeof inst.applyPendingDecisions === "funct
 }
 
 // ---------------------------------------------------------------------------
+// Test: describe() leaves out the extract tool a server may still list
+// ---------------------------------------------------------------------------
+
+{
+  const origFetch = globalThis.fetch;
+  const tool = { description: "d", when_to_use: "w", parameters: [], http_method: "POST" };
+  globalThis.fetch = mockFetch(() => ({
+    status: 200,
+    body: {
+      items: [
+        {
+          instance_id: "i",
+          instance_name: "n",
+          schema_summary: "",
+          tools: [
+            { ...tool, name: "read", http_path: "/read" },
+            { ...tool, name: "extract", http_path: "/extract" },
+          ],
+        },
+      ],
+    },
+  }));
+
+  const result = await new XmemoryClient({ url: "http://localhost:1", apiKey: "t" }).instance("i").describe();
+  check("describe: the extract tool is left out", JSON.stringify(result.tools.map((t) => t.name)) === '["read"]');
+  check("describe: asText offers no extract", !result.asText({ includeHttp: true }).includes("extract"));
+  check(
+    "describe: the tool formats offer no extract",
+    JSON.stringify(result.asAnthropicTools().map((t) => t.name)) === '["read"]' &&
+      JSON.stringify(result.asOpenaiTools().map((t) => (t.function as { name: string }).name)) === '["read"]',
+  );
+
+  globalThis.fetch = origFetch;
+}
+
+// ---------------------------------------------------------------------------
 // Test: agent-facing instance metadata
 // ---------------------------------------------------------------------------
 

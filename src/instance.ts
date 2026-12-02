@@ -168,7 +168,9 @@ export class DescribeResult {
     this.instanceName = raw.instance_name;
     this.about = raw.about ?? "";
     this.schemaSummary = raw.schema_summary;
-    this.tools = raw.tools;
+    // A server may still list the extract-only call this SDK no longer has: the tools and the renderers below offer
+    // an agent only calls it can make.
+    this.tools = raw.tools.filter((tool) => tool.name !== "extract");
     this.purpose = raw.purpose ?? null;
     this.ownerInstructions = raw.owner_instructions ?? null;
     this.usageBrief = raw.usage_brief ?? null;
