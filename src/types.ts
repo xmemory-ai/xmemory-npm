@@ -12,8 +12,8 @@ export const SchemaType = { YML: 0, JSON: 1 } as const;
 export type SchemaTypeValue = (typeof SchemaType)[keyof typeof SchemaType];
 
 /**
- * @deprecated The server runs one extraction pipeline for every write and
- * extract, so there is no mode to choose; the SDK no longer sends it.
+ * @deprecated The server runs one extraction pipeline for every write, so
+ * there is no mode to choose; the SDK no longer sends it.
  */
 export type ExtractionLogic = "fast" | "deep";
 export type ReadMode = "single-answer" | "raw-tables" | "xresponse";
@@ -794,13 +794,6 @@ export interface WriteStatusResult {
   readonly warnings?: readonly unknown[];
 }
 
-export interface ExtractResult {
-  readonly trace_id: string | null;
-  /** Deep link to this extraction's trace in the console; `null` if no console is configured. */
-  readonly console_url: string | null;
-  readonly objects_extracted: unknown;
-}
-
 export interface GenerateSchemaResult {
   readonly data_schema: Record<string, unknown>;
 }
@@ -1293,7 +1286,7 @@ export interface ReadOptions {
 export interface WriteOptions {
   /**
    * @deprecated Ignored: the server runs one extraction pipeline for every
-   * write and extract. The SDK accepts it and does not send it.
+   * write. The SDK accepts it and does not send it.
    */
   extractionLogic?: ExtractionLogic;
   /**
@@ -1307,15 +1300,6 @@ export interface WriteOptions {
    * `RequestOptions`, so the combination the server rejects will not compile.
    */
   scope?: WriteScope;
-  timeoutMs?: number;
-}
-
-export interface ExtractOptions {
-  /**
-   * @deprecated Ignored: the server runs one extraction pipeline for every
-   * write and extract. The SDK accepts it and does not send it.
-   */
-  extractionLogic?: ExtractionLogic;
   timeoutMs?: number;
 }
 

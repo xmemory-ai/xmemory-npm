@@ -226,7 +226,7 @@ console.log(result.changes); // what the write created / updated / deleted
 console.log(result.console_url); // this operation's trace in the console, or null
 ```
 
-Every data operation — `read`, `write`, `writeAsync`, `writeStatus`, `extract` — carries
+Every data operation — `read`, `write`, `writeAsync`, `writeStatus` — carries
 `console_url`, the deep link to that call's trace. It is per operation rather than per
 record, and `null` when the server has no console configured.
 
@@ -807,15 +807,6 @@ Things to know before reaching for it:
   next reader keeps working against a server that predates the field. A server
   that predates it rejects an unknown body field, so only send `"drop"` to one
   that carries it.
-
-### `inst.extract(text, options?)` → `ExtractResult`
-
-Extract objects from text without storing them. Options: `{ timeoutMs? }`.
-
-```typescript
-const result = await inst.extract("Dave is an engineer in Tokyo.");
-console.log(result.objects_extracted);
-```
 
 ### `inst.getSchema(options?)` → `InstanceSchemaInfo`
 

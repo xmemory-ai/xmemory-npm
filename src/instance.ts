@@ -9,8 +9,6 @@ import type {
   AsyncWriteResult,
   DecideSuggestionsResult,
   DecisionInput,
-  ExtractOptions,
-  ExtractResult,
   InstanceSchemaInfo,
   RawDescribeResult,
   ReadOptions,
@@ -491,18 +489,6 @@ export class InstanceHandle {
       Omit<WriteStatusResult, "console_url" | "error" | "warnings"> & { console_url?: string | null }
     >("POST", `/instances/${this.id}/write_status`, { body: { write_id: writeId }, timeoutMs: options?.timeoutMs });
     return withWarnings(withConsoleUrl({ ...result, error: writeError(own(result, "error")) }));
-  }
-
-  async extract(text: string, options?: ExtractOptions): Promise<ExtractResult> {
-    const body: Record<string, unknown> = { text };
-    // `extractionLogic` is deprecated and never read or sent.
-    return withConsoleUrl(
-      await this._requestOne<Omit<ExtractResult, "console_url"> & { console_url?: string | null }>(
-        "POST",
-        `/instances/${this.id}/extract`,
-        { body, timeoutMs: options?.timeoutMs },
-      ),
-    );
   }
 
   async getSchema(options?: RequestOptions): Promise<InstanceSchemaInfo> {

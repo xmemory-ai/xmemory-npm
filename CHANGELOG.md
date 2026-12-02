@@ -2,6 +2,17 @@
 
 All notable changes to the `xmemory` npm package are documented here.
 
+## 4.0.0
+
+The instance API no longer has an extract-only call. **Breaking:** `inst.extract`
+is removed.
+
+### Removed
+
+- `inst.extract`, with its options type `ExtractOptions` and its result type
+  `ExtractResult`. A text write extracts and stores in one call; to try a
+  schema on sample text, write the text to an instance kept for that.
+
 ## 3.29.0
 
 The values a write could not store as given name one more reason.

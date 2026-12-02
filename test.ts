@@ -30,7 +30,6 @@ import {
   type WriteResult,
   type WriteStatusResult,
   type WriteOptions,
-  type ExtractOptions,
   type RequestOptions,
   type WriteError,
   type ExtractionLogic,
@@ -85,7 +84,7 @@ check("inst.read", typeof inst.read === "function");
 check("inst.write", typeof inst.write === "function");
 check("inst.writeAsync", typeof inst.writeAsync === "function");
 check("inst.writeStatus", typeof inst.writeStatus === "function");
-check("inst.extract", typeof inst.extract === "function");
+check("no inst.extract", (inst as unknown as Record<string, unknown>).extract === undefined);
 check("inst.getSchema", typeof inst.getSchema === "function");
 
 // Error classes
@@ -183,7 +182,7 @@ function mockFetch(
 }
 
 // ---------------------------------------------------------------------------
-// Test: the write and extract options keep every option 3.26.0 declared, the deprecated ones marked so
+// Test: the write options keep every option 3.26.0 declared, the deprecated ones marked so
 // ---------------------------------------------------------------------------
 
 {
@@ -194,10 +193,8 @@ function mockFetch(
     WriteOptions,
     { extractionLogic?: ExtractionLogic; diffEngine?: boolean; scope?: WriteScope; timeoutMs?: number }
   > = true;
-  const sameExtractShape: Exactly<ExtractOptions, { extractionLogic?: ExtractionLogic; timeoutMs?: number }> = true;
   const sameLogic: Exactly<ExtractionLogic, "fast" | "deep"> = true;
   const kept: WriteOptions = { diffEngine: true, extractionLogic: "fast" };
-  const keptExtract: ExtractOptions = { extractionLogic: "deep" };
   // The option kept for the server's own use, the ignored extraction mode and its type are marked deprecated in the
   // declarations both builds publish, so hovering one shows the note and an editor's completion list strikes it
   // through. Each build's declarations are emitted here from its own config, as `npm run build` emits them, and
@@ -243,21 +240,13 @@ function mockFetch(
       kept.extractionLogic === "fast" && optionDeprecated(file, "WriteOptions", "extractionLogic"),
     );
     check(
-      `ExtractOptions: every option 3.26.0 declared and extractionLogic deprecated (${config})`,
-      sameExtractShape &&
-        keptExtract.extractionLogic === "deep" &&
-        optionDeprecated(file, "ExtractOptions", "extractionLogic"),
-    );
-    check(
       `ExtractionLogic: still exported with its 3.26.0 members and deprecated (${config})`,
       sameLogic && typeDeprecated(file, "ExtractionLogic"),
     );
     // The other documented options stay undeprecated.
     check(
       `scope, timeoutMs not deprecated (${config})`,
-      !optionDeprecated(file, "WriteOptions", "scope") &&
-        !optionDeprecated(file, "WriteOptions", "timeoutMs") &&
-        !optionDeprecated(file, "ExtractOptions", "timeoutMs"),
+      !optionDeprecated(file, "WriteOptions", "scope") && !optionDeprecated(file, "WriteOptions", "timeoutMs"),
     );
   }
 }
@@ -651,7 +640,6 @@ function mockFetch(
   check("async write carries its console link", (await inst.writeAsync("Bob.")).console_url === link);
   check("async write carries its trace id", (await inst.writeAsync("Bob.")).trace_id === "t-1");
   check("write status carries its console link", (await inst.writeStatus("w-1")).console_url === link);
-  check("extract carries its console link", (await inst.extract("Bob is an engineer.")).console_url === link);
 
   globalThis.fetch = origFetch;
 }
@@ -676,7 +664,6 @@ function mockFetch(
   check("async write reports no link as null", (await inst.writeAsync("Bob.")).console_url === null);
   check("async write reports no trace id as null", (await inst.writeAsync("Bob.")).trace_id === null);
   check("write status reports no link as null", (await inst.writeStatus("w-1")).console_url === null);
-  check("extract reports no link as null", (await inst.extract("Bob.")).console_url === null);
 
   globalThis.fetch = origFetch;
 }
@@ -3395,8 +3382,6 @@ function checkClientHeader(label: string, identity: string | undefined): void {
   check("a default write sends no extraction_logic", !("extraction_logic" in write));
   const queued = await sentOf((c) => c.instance("i").writeAsync("A teal gadget."));
   check("a default writeAsync sends no extraction_logic", !("extraction_logic" in queued));
-  const extracted = await sentOf((c) => c.instance("i").extract("A teal gadget."));
-  check("a default extract sends no extraction_logic", !("extraction_logic" in extracted));
   // The deprecated option is accepted with either literal and ignored: the body is the one sent without it.
   for (const given of ["deep", "fast"] as const) {
     const options = { extractionLogic: given };
@@ -3414,15 +3399,6 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     check(
       `a writeAsync given extractionLogic "${given}" sends the default body`,
       JSON.stringify(queuedGiven) === JSON.stringify(queued),
-    );
-    const extractedGiven = await sentOf((c) => c.instance("i").extract("A teal gadget.", options));
-    check(
-      `an extract given extractionLogic "${given}" sends no extraction_logic`,
-      !("extraction_logic" in extractedGiven),
-    );
-    check(
-      `an extract given extractionLogic "${given}" sends the default body`,
-      JSON.stringify(extractedGiven) === JSON.stringify(extracted),
     );
   }
 }
@@ -3457,7 +3433,6 @@ function checkClientHeader(label: string, identity: string | undefined): void {
   for (const [name, call] of [
     ["write", (c: XmemoryClient, o: WriteOptions) => c.instance("i").write("A teal gadget.", o)],
     ["writeAsync", (c: XmemoryClient, o: WriteOptions) => c.instance("i").writeAsync("A teal gadget.", o)],
-    ["extract", (c: XmemoryClient, o: WriteOptions) => c.instance("i").extract("A teal gadget.", o)],
   ] as const) {
     let reads = 0;
     const options: WriteOptions = {
