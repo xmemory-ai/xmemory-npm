@@ -209,7 +209,7 @@ control, and wherever you show them, say where they came from.
 
 ## Instance data operations
 
-Get a handle to an instance and use it for reads, writes, and extractions.
+Get a handle to an instance and use it for reads and writes; a text write extracts what it stores.
 
 ```typescript
 const inst = xm.instance("<instance-id>");
