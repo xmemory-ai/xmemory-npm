@@ -11,8 +11,14 @@ is removed.
 
 - `inst.extract`, with its options type `ExtractOptions` and its result type
   `ExtractResult`. A text write extracts and stores in one call. To check a
-  schema, run the XMD validator (`xmemcli xmd validate`); the API's errors
-  name what it does not accept.
+  schema, run the XMD validator (`xmemcli xmd validate <schema-file>`); the
+  API's errors name what it does not accept.
+
+### Changed
+
+- `describe()` leaves out the extract tool a server may still list, so
+  `asText()`, `asAnthropicTools()` and `asOpenaiTools()` offer only calls this
+  SDK has.
 
 ## 3.29.0
 
