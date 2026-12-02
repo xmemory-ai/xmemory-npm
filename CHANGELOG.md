@@ -10,8 +10,9 @@ is removed.
 ### Removed
 
 - `inst.extract`, with its options type `ExtractOptions` and its result type
-  `ExtractResult`. A text write extracts and stores in one call; to try a
-  schema on sample text, write the text to an instance kept for that.
+  `ExtractResult`. A text write extracts and stores in one call. To check a
+  schema, run the XMD validator (`xmemcli xmd validate`); the API's errors
+  name what it does not accept.
 
 ## 3.29.0
 
