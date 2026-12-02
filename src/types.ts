@@ -1123,7 +1123,7 @@ export interface DryRunResult {
   readonly plan_summary: PlanSummary;
   readonly requires_metadata_sync: boolean;
   /** The notes the server attached to the schema it was sent, as it sent them; empty when it sent none. */
-  readonly schema_notices: SchemaNotice[];
+  readonly schema_notices?: SchemaNotice[];
 }
 
 export interface MigrationRecord {
@@ -1462,7 +1462,8 @@ export interface DryRunMigrationOptions {
 /**
  * Receives each note the server attaches to a schema change. Without one, a note is emitted as a Node process warning
  * of type `XmemorySchemaNotice` where `process.emitWarning` exists, so a note on `createInstance`, which returns an
- * instance handle, is not lost.
+ * instance handle, is not lost. It runs once the change is made, before the call returns, and an error it throws comes
+ * out of the call, so it should not throw.
  */
 export type SchemaNoticeHandler = (notice: SchemaNotice) => void;
 

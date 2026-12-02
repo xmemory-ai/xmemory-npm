@@ -108,21 +108,26 @@ function apiError(
   }
   return new XmemoryAPIError(message, status, code, details, retryAfter);
 }
+/** A note as the server sent it: an entry that is no object becomes a note holding its text. */
+function asSchemaNotice(entry: unknown): SchemaNotice {
+  return isRecord(entry) ? (entry as SchemaNotice) : { message: String(entry ?? "") };
+}
+
 /**
  * Each note the server attached to a schema change, handed to `onSchemaNotice`; without one, emitted as a Node process
  * warning of type `XmemorySchemaNotice` where `process.emitWarning` exists, so a note on `createInstance` is not lost.
  */
-function reportSchemaNotices(notices: unknown[], onSchemaNotice: SchemaNoticeHandler | undefined): void {
-  for (const entry of notices) {
-    // As the server sent it: an entry that is no object is handed on as its text.
-    const notice: SchemaNotice = isRecord(entry) ? (entry as SchemaNotice) : { message: String(entry ?? "") };
+function reportSchemaNotices(notices: SchemaNotice[], onSchemaNotice: SchemaNoticeHandler | undefined): void {
+  for (const notice of notices) {
     if (onSchemaNotice) {
       onSchemaNotice(notice);
       continue;
     }
     const emit = (globalThis as { process?: { emitWarning?: (message: string, options: object) => void } }).process
       ?.emitWarning;
-    emit?.(String(notice.message ?? ""), { type: "XmemorySchemaNotice", code: notice.code });
+    // `emitWarning` throws on a `code` that is no string, after the change is made: such a code is left out.
+    const code = typeof notice.code === "string" ? { code: notice.code } : {};
+    emit?.(String(notice.message ?? ""), { type: "XmemorySchemaNotice", ...code });
   }
 }
 
@@ -556,7 +561,7 @@ export class XmemoryClient {
     }
     if (options?.schema && typeof item === "object" && item !== null && !Object.hasOwn(item, "schema_notices")) {
       // The notes on a schema it was sent ride the response, beside its one item.
-      return { ...item, schema_notices: ownArray(response, "warnings") } as T;
+      return { ...item, schema_notices: ownArray(response, "warnings").map(asSchemaNotice) } as T;
     }
     return item as T;
   }

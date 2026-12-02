@@ -3795,12 +3795,35 @@ class LegacyHandle extends InstanceHandle {
   check("a change with no notes keeps none", none.schema_notices?.length === 0);
 
   const odd: SchemaNotice[] = [];
-  await answered(200, ok(INSTANCE, [null, "plain text"]), (c) =>
+  const oddUpdate = (await answered(200, ok(INSTANCE, [null, "plain text"]), (c) =>
     c.admin.updateInstanceSchema("i", SCHEMA, SchemaType.YML, { onSchemaNotice: (n) => odd.push(n) }),
-  );
+  )) as { schema_notices?: unknown[] };
   check(
-    "a note that is no object is handed on as its text",
-    JSON.stringify(odd) === JSON.stringify([{ message: "" }, { message: "plain text" }]),
+    "a note that is no object is handed on, and kept, as its text",
+    JSON.stringify(odd) === JSON.stringify([{ message: "" }, { message: "plain text" }]) &&
+      JSON.stringify(oddUpdate.schema_notices) === JSON.stringify(odd),
+  );
+
+  // A code that is no string would make emitWarning throw after the change is made: it is left out.
+  const oddCodes: unknown[][] = [];
+  process.emitWarning = ((...args: unknown[]) => {
+    const options = args[1] as { code?: unknown };
+    if (options.code !== undefined && typeof options.code !== "string") throw new TypeError("ERR_INVALID_ARG_TYPE");
+    oddCodes.push(args);
+  }) as typeof process.emitWarning;
+  let oddCreate: unknown;
+  try {
+    oddCreate = await answered(201, ok(INSTANCE, [{ code: 7, message: "A note." }]), (c) =>
+      c.admin.createInstance("c", "inst", SCHEMA, SchemaType.YML),
+    );
+  } finally {
+    process.emitWarning = origEmit;
+  }
+  check(
+    "a note whose code is no string is a process warning without the code, and the create returns",
+    !(oddCreate instanceof Error) &&
+      oddCodes.length === 1 &&
+      JSON.stringify(oddCodes[0][1]) === JSON.stringify({ type: "XmemorySchemaNotice" }),
   );
 
   const invalidInput = { errors: [{ code: "INVALID_INPUT", message: "No key.", details: KEYLESS }] };
