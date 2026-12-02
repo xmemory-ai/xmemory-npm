@@ -37,6 +37,7 @@ import {
 } from "./src/index.js";
 import { CLIENT_HEADER, buildClientIdentity, withClientHeader } from "./src/client.js";
 import { VERSION } from "./src/version.js";
+import type * as PublicApi from "./src/index.js";
 
 const errors: string[] = [];
 
@@ -85,6 +86,11 @@ check("inst.write", typeof inst.write === "function");
 check("inst.writeAsync", typeof inst.writeAsync === "function");
 check("inst.writeStatus", typeof inst.writeStatus === "function");
 check("no inst.extract", (inst as unknown as Record<string, unknown>).extract === undefined);
+// The package no longer exports the extract-only call's types: tsc fails on either line below if one comes back.
+// @ts-expect-error ExtractOptions is not exported
+type RemovedExtractOptions = PublicApi.ExtractOptions;
+// @ts-expect-error ExtractResult is not exported
+type RemovedExtractResult = PublicApi.ExtractResult;
 check("inst.getSchema", typeof inst.getSchema === "function");
 
 // Error classes
