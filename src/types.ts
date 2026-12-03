@@ -1461,9 +1461,9 @@ export interface DryRunMigrationOptions {
 
 /**
  * Receives each note the server attaches to a schema change. Without one, a note is emitted as a Node process warning
- * of type `XmemorySchemaNotice` where `process.emitWarning` exists, so a note on `createInstance`, which returns an
- * instance handle, is not lost. It runs once the change is made, before the call returns, and an error it throws comes
- * out of the call, so it should not throw.
+ * of type `XmemorySchemaNotice` where `process.emitWarning` exists, so `createInstance`, which returns an instance
+ * handle, still reports every note. It runs once the change is made, before the call returns, and an error it throws
+ * comes out of the call, so it should not throw.
  */
 export type SchemaNoticeHandler = (notice: SchemaNotice) => void;
 

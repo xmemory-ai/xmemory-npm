@@ -115,7 +115,8 @@ function asSchemaNotice(entry: unknown): SchemaNotice {
 
 /**
  * Each note the server attached to a schema change, handed to `onSchemaNotice`; without one, emitted as a Node process
- * warning of type `XmemorySchemaNotice` where `process.emitWarning` exists, so a note on `createInstance` is not lost.
+ * warning of type `XmemorySchemaNotice` where `process.emitWarning` exists, so every note on `createInstance` reaches
+ * the caller.
  */
 function reportSchemaNotices(notices: SchemaNotice[], onSchemaNotice: SchemaNoticeHandler | undefined): void {
   for (const notice of notices) {
