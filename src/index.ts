@@ -10,7 +10,14 @@ export type { AdminNamespace } from "./client.js";
 export { DescribeResult, InstanceHandle } from "./instance.js";
 
 // Error classes
-export { WriteRejectedError, XmemoryAPIError, XmemoryHealthCheckError } from "./types.js";
+export {
+  KEY_FIELDS_MADE_REQUIRED,
+  SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY,
+  SchemaRejectedError,
+  WriteRejectedError,
+  XmemoryAPIError,
+  XmemoryHealthCheckError,
+} from "./types.js";
 
 // Enums
 export { SchemaType } from "./types.js";
@@ -38,6 +45,9 @@ export type {
   DecisionKind,
   MigrationSource,
 } from "./types.js";
+
+// Schema notices
+export type { SchemaNotice, SchemaNoticeHandler } from "./types.js";
 
 // Scope
 export type { ScopeObject, ReadScope, WriteScope, RelationsScope, WriteScopeMode } from "./types.js";
