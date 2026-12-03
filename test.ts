@@ -3773,7 +3773,7 @@ class LegacyHandle extends InstanceHandle {
       JSON.stringify(planned.warnings) === JSON.stringify(["a migration note"]),
   );
 
-  // Without a handler a note is a Node process warning, so a create loses none.
+  // Without a handler a note is a Node process warning, so a create reports every note.
   const origEmit = process.emitWarning;
   const emitted: unknown[][] = [];
   process.emitWarning = ((...args: unknown[]) => emitted.push(args)) as typeof process.emitWarning;
