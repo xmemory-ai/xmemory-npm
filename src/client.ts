@@ -116,10 +116,14 @@ function asSchemaNotice(entry: unknown): SchemaNotice {
 /**
  * Each note the server attached to a schema change, handed to `onSchemaNotice`; without one, emitted as a Node process
  * warning of type `XmemorySchemaNotice` where `process.emitWarning` exists, so every note on `createInstance` reaches
- * the caller.
+ * the caller. The server's note that JSON Schema input is deprecated stays in `schema_notices` but is not reported
+ * again: the SDK warns of that itself before it sends one.
  */
 function reportSchemaNotices(notices: SchemaNotice[], onSchemaNotice: SchemaNoticeHandler | undefined): void {
   for (const notice of notices) {
+    if (notice.code === SERVER_JSON_SCHEMA_DEPRECATED) {
+      continue;
+    }
     if (onSchemaNotice) {
       onSchemaNotice(notice);
       continue;
@@ -131,6 +135,9 @@ function reportSchemaNotices(notices: SchemaNotice[], onSchemaNotice: SchemaNoti
     emit?.(String(notice.message ?? ""), { type: "XmemorySchemaNotice", ...code });
   }
 }
+
+/** The code of the server's note that a JSON Schema submission is deprecated. */
+const SERVER_JSON_SCHEMA_DEPRECATED = "JSON_SCHEMA_DEPRECATED";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 
