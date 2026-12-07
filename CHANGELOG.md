@@ -19,8 +19,10 @@ for an object it adds with no key.
   the schema, as sent, as `KEY_FIELDS_MADE_REQUIRED` when a key field the schema
   left optional is stored as required. Without `onSchemaNotice` a note is a Node
   process warning of type `XmemorySchemaNotice`. The server's note that JSON
-  Schema input is deprecated is kept in `schema_notices` but neither handed on
-  nor emitted: the call has already emitted a `DeprecationWarning`.
+  Schema input is deprecated is kept in `schema_notices`, and neither handed on
+  nor emitted where the call has already emitted a `DeprecationWarning`; where
+  it could not, as without `process.emitWarning`, it is handed on like any
+  other.
 
 ## 4.0.0
 
