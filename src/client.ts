@@ -116,12 +116,17 @@ function asSchemaNotice(entry: unknown): SchemaNotice {
 /**
  * Each note the server attached to a schema change, handed to `onSchemaNotice`; without one, emitted as a Node process
  * warning of type `XmemorySchemaNotice` where `process.emitWarning` exists, so every note on `createInstance` reaches
- * the caller. The server's note that JSON Schema input is deprecated stays in `schema_notices` but is not reported
- * again: the SDK warns of that itself before it sends one.
+ * the caller. The server's note that JSON Schema input is deprecated stays in `schema_notices` and is not reported
+ * again where the SDK warned of the JSON Schema it sent itself (`sdkWarnedOfJsonSchema`); where it could not, as in a
+ * runtime without `process.emitWarning`, the note is reported like any other.
  */
-function reportSchemaNotices(notices: SchemaNotice[], onSchemaNotice: SchemaNoticeHandler | undefined): void {
+function reportSchemaNotices(
+  notices: SchemaNotice[],
+  onSchemaNotice: SchemaNoticeHandler | undefined,
+  sdkWarned: boolean,
+): void {
   for (const notice of notices) {
-    if (notice.code === SERVER_JSON_SCHEMA_DEPRECATED) {
+    if (sdkWarned && notice.code === SERVER_JSON_SCHEMA_DEPRECATED) {
       continue;
     }
     if (onSchemaNotice) {
@@ -138,6 +143,15 @@ function reportSchemaNotices(notices: SchemaNotice[], onSchemaNotice: SchemaNoti
 
 /** The code of the server's note that a JSON Schema submission is deprecated. */
 const SERVER_JSON_SCHEMA_DEPRECATED = "JSON_SCHEMA_DEPRECATED";
+
+/**
+ * Whether the SDK warned of the JSON Schema in `instanceSchema` itself: `buildInstanceSchema` emits a Node
+ * `DeprecationWarning` when it sends JSON Schema, where `process.emitWarning` exists.
+ */
+function sdkWarnedOfJsonSchema(instanceSchema: Record<string, unknown>): boolean {
+  const emit = (globalThis as { process?: { emitWarning?: unknown } }).process?.emitWarning;
+  return Object.hasOwn(instanceSchema, "json_schema") && typeof emit === "function";
+}
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 
@@ -602,10 +616,8 @@ export class XmemoryClient {
       },
 
       createInstance: async (clusterId, name, schemaText, schemaType, options?) => {
-        const body: Record<string, unknown> = {
-          name,
-          instance_schema: buildInstanceSchema(schemaText, schemaType),
-        };
+        const instanceSchema = buildInstanceSchema(schemaText, schemaType);
+        const body: Record<string, unknown> = { name, instance_schema: instanceSchema };
         if (options?.description != null) body.description = options.description;
         if (options?.schemaDescription != null) body.schema_description = options.schemaDescription;
         const info = await this._requestOne<InstanceInfo>("POST", `/clusters/${clusterId}/instances`, {
@@ -613,7 +625,7 @@ export class XmemoryClient {
           timeoutMs: options?.timeoutMs,
           schema: true,
         });
-        reportSchemaNotices(info.schema_notices ?? [], options?.onSchemaNotice);
+        reportSchemaNotices(info.schema_notices ?? [], options?.onSchemaNotice, sdkWarnedOfJsonSchema(instanceSchema));
         return this.instance(info.id);
       },
 
@@ -648,9 +660,8 @@ export class XmemoryClient {
       },
 
       updateInstanceSchema: async (instanceId, schemaText, schemaType, options?) => {
-        const body: Record<string, unknown> = {
-          instance_schema: buildInstanceSchema(schemaText, schemaType, { replacing: true }),
-        };
+        const instanceSchema = buildInstanceSchema(schemaText, schemaType, { replacing: true });
+        const body: Record<string, unknown> = { instance_schema: instanceSchema };
         if (options?.migrationPlan != null) body.migration_plan = options.migrationPlan;
         if (options?.confirmDestructive != null) body.confirm_destructive = options.confirmDestructive;
         const info = await this._requestOne<InstanceInfo>("PUT", `/instances/${instanceId}/schema`, {
@@ -658,7 +669,7 @@ export class XmemoryClient {
           timeoutMs: options?.timeoutMs,
           schema: true,
         });
-        reportSchemaNotices(info.schema_notices ?? [], options?.onSchemaNotice);
+        reportSchemaNotices(info.schema_notices ?? [], options?.onSchemaNotice, sdkWarnedOfJsonSchema(instanceSchema));
         return info;
       },
 
@@ -750,9 +761,8 @@ export class XmemoryClient {
       },
 
       dryRunMigration: async (instanceId, schemaText, schemaType, options?) => {
-        const body: Record<string, unknown> = {
-          instance_schema: buildInstanceSchema(schemaText, schemaType, { replacing: true }),
-        };
+        const instanceSchema = buildInstanceSchema(schemaText, schemaType, { replacing: true });
+        const body: Record<string, unknown> = { instance_schema: instanceSchema };
         if (options?.migrationPlan != null) body.migration_plan = options.migrationPlan;
         if (options?.confirmDestructive != null) body.confirm_destructive = options.confirmDestructive;
         const planned = await this._requestOne<DryRunResult>("POST", `/instances/${instanceId}/migrations/dry_run`, {
@@ -760,7 +770,11 @@ export class XmemoryClient {
           timeoutMs: options?.timeoutMs,
           schema: true,
         });
-        reportSchemaNotices(planned.schema_notices ?? [], options?.onSchemaNotice);
+        reportSchemaNotices(
+          planned.schema_notices ?? [],
+          options?.onSchemaNotice,
+          sdkWarnedOfJsonSchema(instanceSchema),
+        );
         return planned;
       },
 
