@@ -3755,6 +3755,37 @@ class LegacyHandle extends InstanceHandle {
   );
   check("a create hands each note to onSchemaNotice", JSON.stringify(seen) === JSON.stringify([NOTE]));
 
+  // A supplied onSchemaNotice is the only destination: no process warning goes out beside it.
+  const warnedBeside: string[] = [];
+  const origEmitWarning = process.emitWarning;
+  process.emitWarning = ((message: string | Error) => {
+    warnedBeside.push(String(message));
+  }) as typeof process.emitWarning;
+  try {
+    seen.length = 0;
+    await answered(201, ok(INSTANCE, [NOTE]), (c) =>
+      c.admin.createInstance("c", "inst", SCHEMA, SchemaType.YML, { onSchemaNotice }),
+    );
+  } finally {
+    process.emitWarning = origEmitWarning;
+  }
+  check("a supplied onSchemaNotice is the only destination of a note", warnedBeside.length === 0 && seen.length === 1);
+
+  // The server's JSON Schema deprecation note stays in schema_notices and is not handed on again.
+  const DEPRECATED = {
+    code: "JSON_SCHEMA_DEPRECATED",
+    message: "JSON Schema input is deprecated: send an XMD schema instead.",
+    field: "json_schema",
+  };
+  seen.length = 0;
+  const deprecatedUpdate = (await answered(200, ok(INSTANCE, [DEPRECATED]), (c) =>
+    c.admin.updateInstanceSchema("i", SCHEMA, SchemaType.YML, { onSchemaNotice }),
+  )) as { schema_notices?: unknown[] };
+  check(
+    "the server's JSON Schema deprecation stays in schema_notices and is not reported again",
+    JSON.stringify(deprecatedUpdate.schema_notices) === JSON.stringify([DEPRECATED]) && seen.length === 0,
+  );
+
   seen.length = 0;
   const updated = (await answered(200, ok(INSTANCE, [NOTE]), (c) =>
     c.admin.updateInstanceSchema("i", SCHEMA, SchemaType.YML, { onSchemaNotice }),
@@ -3787,6 +3818,19 @@ class LegacyHandle extends InstanceHandle {
     emitted.length === 1 &&
       emitted[0][0] === NOTE.message &&
       JSON.stringify(emitted[0][1]) === JSON.stringify({ type: "XmemorySchemaNotice", code: KEY_FIELDS_MADE_REQUIRED }),
+  );
+
+  // Nor is the server's JSON Schema deprecation note a process warning without a handler: the SDK warns of that itself.
+  const deprecatedEmitted: unknown[][] = [];
+  process.emitWarning = ((...args: unknown[]) => deprecatedEmitted.push(args)) as typeof process.emitWarning;
+  try {
+    await answered(201, ok(INSTANCE, [DEPRECATED]), (c) => c.admin.createInstance("c", "inst", SCHEMA, SchemaType.YML));
+  } finally {
+    process.emitWarning = origEmit;
+  }
+  check(
+    "with no handler the server's JSON Schema deprecation is no XmemorySchemaNotice process warning",
+    deprecatedEmitted.length === 0,
   );
 
   const none = (await answered(200, ok(INSTANCE), (c) =>

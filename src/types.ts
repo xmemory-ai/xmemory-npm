@@ -211,8 +211,8 @@ export class SchemaRejectedError extends XmemoryAPIError {
 }
 
 /**
- * The code of the note the server attaches to a schema change when it stored a key field the schema left optional as
- * required: every key field is required.
+ * The code of the note the server attaches to a schema change when a key field the schema left optional is or would
+ * be stored as required (a dry run says what would be stored): every key field is required.
  */
 export const KEY_FIELDS_MADE_REQUIRED = "KEY_FIELDS_MADE_REQUIRED";
 
