@@ -8,6 +8,10 @@ import {
   AgentSurface,
   BindingTier,
   XmemoryClient,
+  KEY_FIELDS_MADE_REQUIRED,
+  SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY,
+  SchemaRejectedError,
+  type SchemaNotice,
   WriteRejectedError,
   XmemoryAPIError,
   XmemoryHealthCheckError,
@@ -3302,9 +3306,14 @@ function checkClientHeader(label: string, identity: string | undefined): void {
   }
   const dryRun = await answered(
     { items: [{ instance_id: "i", current_version: 1, warnings: [] }], warnings: NOTES },
-    (c) => c.admin.dryRunMigration("i", "objects: {}", SchemaType.YML),
+    (c) => c.admin.dryRunMigration("i", "objects: {}", SchemaType.YML, { onSchemaNotice: () => {} }),
   );
+  // A dry run's own warnings stay its migration's: the server's notes on the schema go to `schema_notices`.
   check("a call that is no write keeps its own warnings", JSON.stringify(dryRun.warnings) === "[]");
+  check(
+    "a dry run keeps the response's notes as its schema notices",
+    JSON.stringify((dryRun as { schema_notices?: unknown[] }).schema_notices) === JSON.stringify(NOTES),
+  );
 
   const statusOf = (extra: Record<string, unknown>) =>
     answered({ items: [{ write_id: "w-1", write_status: "failed", error_detail: "An invented refusal.", ...extra }] }, (c) =>
@@ -3710,6 +3719,227 @@ class LegacyHandle extends InstanceHandle {
   // Code that tells this SDK's errors by name, as across its CommonJS and ES module builds, still tells this one.
   const refused = new WriteRejectedError("Refused.", 400, "VALIDATION_ERROR");
   check("a refused write's error keeps XmemoryAPIError's name", refused.name === "XmemoryAPIError");
+}
+
+// ---------------------------------------------------------------------------
+// A schema change keeps the server's notes, and a refused schema throws SchemaRejectedError
+// ---------------------------------------------------------------------------
+
+{
+  const NOTE = {
+    code: KEY_FIELDS_MADE_REQUIRED,
+    message: "Every key field is required, so the key fields of object 'Gadget' the schema left unrequired ('label') are stored as required.",
+    field: "objects.Gadget.primary_key",
+  };
+  const SCHEMA = "objects:\n  Gadget:\n    fields:\n      label: {type: str}\n    primary_key: [label]\n";
+  const INSTANCE = { id: "i", cluster_id: "c", name: "inst", description: null, data_schema: null };
+  const DRY_RUN = { status: "ok", instance_id: "i", current_version: 3, statements: [], warnings: ["a migration note"] };
+  const KEYLESS = { error_code: SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY, field_path: "objects.Gadget.primary_key" };
+  const ok = (item: unknown, notes?: unknown[]) => ({ ids: ["x"], items: [item], errors: [], ...(notes ? { warnings: notes } : {}) });
+  async function answered<T>(status: number, body: unknown, fn: (c: XmemoryClient) => Promise<T>): Promise<T | unknown> {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = mockFetch(() => ({ status, body }));
+    try {
+      return await fn(new XmemoryClient({ url: "http://localhost:1", apiKey: "t" }));
+    } catch (e) {
+      return e;
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  }
+
+  const seen: SchemaNotice[] = [];
+  const onSchemaNotice = (notice: SchemaNotice) => seen.push(notice);
+  await answered(201, ok(INSTANCE, [NOTE]), (c) =>
+    c.admin.createInstance("c", "inst", SCHEMA, SchemaType.YML, { onSchemaNotice }),
+  );
+  check("a create hands each note to onSchemaNotice", JSON.stringify(seen) === JSON.stringify([NOTE]));
+
+  // A supplied onSchemaNotice is the only destination: no process warning goes out beside it.
+  const warnedBeside: string[] = [];
+  const origEmitWarning = process.emitWarning;
+  process.emitWarning = ((message: string | Error) => {
+    warnedBeside.push(String(message));
+  }) as typeof process.emitWarning;
+  try {
+    seen.length = 0;
+    await answered(201, ok(INSTANCE, [NOTE]), (c) =>
+      c.admin.createInstance("c", "inst", SCHEMA, SchemaType.YML, { onSchemaNotice }),
+    );
+  } finally {
+    process.emitWarning = origEmitWarning;
+  }
+  check("a supplied onSchemaNotice is the only destination of a note", warnedBeside.length === 0 && seen.length === 1);
+
+  // The server's JSON Schema deprecation note stays in schema_notices, and where the SDK has warned of the JSON
+  // Schema input itself (a DeprecationWarning, where process.emitWarning exists) it is not handed on again: one notice
+  // in Node.
+  const DEPRECATED = {
+    code: "JSON_SCHEMA_DEPRECATED",
+    message: "JSON Schema input is deprecated: send an XMD schema instead.",
+    field: "json_schema",
+  };
+  const JSON_SCHEMA_INPUT = '{"type": "object", "properties": {"label": {"type": "string"}}}';
+  const nodeWarned: unknown[][] = [];
+  const keptEmit = process.emitWarning;
+  seen.length = 0;
+  process.emitWarning = ((...args: unknown[]) => nodeWarned.push(args)) as typeof process.emitWarning;
+  let deprecatedUpdate: { schema_notices?: unknown[] } = {};
+  try {
+    deprecatedUpdate = (await answered(200, ok(INSTANCE, [DEPRECATED]), (c) =>
+      c.admin.updateInstanceSchema("i", JSON_SCHEMA_INPUT, SchemaType.JSON, { onSchemaNotice }),
+    )) as { schema_notices?: unknown[] };
+  } finally {
+    process.emitWarning = keptEmit;
+  }
+  check(
+    "the server's JSON Schema deprecation stays in schema_notices and is not reported again where the SDK warned",
+    JSON.stringify(deprecatedUpdate.schema_notices) === JSON.stringify([DEPRECATED]) &&
+      seen.length === 0 &&
+      nodeWarned.length === 1 &&
+      nodeWarned[0][1] === "DeprecationWarning",
+  );
+
+  // Where process.emitWarning is absent, as in a browser, the SDK cannot warn, so the server's note reaches the
+  // handler: a create returns a handle, with no schema_notices to read.
+  const processGlobal = process as { emitWarning?: unknown };
+  seen.length = 0;
+  processGlobal.emitWarning = undefined;
+  try {
+    await answered(201, ok(INSTANCE, [DEPRECATED]), (c) =>
+      c.admin.createInstance("c", "inst", JSON_SCHEMA_INPUT, SchemaType.JSON, { onSchemaNotice }),
+    );
+  } finally {
+    process.emitWarning = keptEmit;
+  }
+  check(
+    "without process.emitWarning the server's JSON Schema deprecation reaches onSchemaNotice",
+    seen.length === 1 && seen[0].code === "JSON_SCHEMA_DEPRECATED",
+  );
+
+  seen.length = 0;
+  const updated = (await answered(200, ok(INSTANCE, [NOTE]), (c) =>
+    c.admin.updateInstanceSchema("i", SCHEMA, SchemaType.YML, { onSchemaNotice }),
+  )) as { schema_notices?: unknown[] };
+  check(
+    "an update keeps its notes and hands them on",
+    JSON.stringify(updated.schema_notices) === JSON.stringify([NOTE]) && seen.length === 1,
+  );
+
+  const planned = (await answered(200, ok(DRY_RUN, [NOTE]), (c) =>
+    c.admin.dryRunMigration("i", SCHEMA, SchemaType.YML, { onSchemaNotice: () => {} }),
+  )) as { schema_notices?: unknown[]; warnings?: string[] };
+  check(
+    "a dry run keeps its notes beside its own warnings",
+    JSON.stringify(planned.schema_notices) === JSON.stringify([NOTE]) &&
+      JSON.stringify(planned.warnings) === JSON.stringify(["a migration note"]),
+  );
+
+  // Without a handler a note is a Node process warning, so a create reports every note.
+  const origEmit = process.emitWarning;
+  const emitted: unknown[][] = [];
+  process.emitWarning = ((...args: unknown[]) => emitted.push(args)) as typeof process.emitWarning;
+  try {
+    await answered(201, ok(INSTANCE, [NOTE]), (c) => c.admin.createInstance("c", "inst", SCHEMA, SchemaType.YML));
+  } finally {
+    process.emitWarning = origEmit;
+  }
+  check(
+    "a note with no handler is a process warning of type XmemorySchemaNotice",
+    emitted.length === 1 &&
+      emitted[0][0] === NOTE.message &&
+      JSON.stringify(emitted[0][1]) === JSON.stringify({ type: "XmemorySchemaNotice", code: KEY_FIELDS_MADE_REQUIRED }),
+  );
+
+  // Nor is the server's JSON Schema deprecation note a process warning without a handler: the SDK's own
+  // DeprecationWarning is the one notice.
+  const deprecatedEmitted: unknown[][] = [];
+  process.emitWarning = ((...args: unknown[]) => deprecatedEmitted.push(args)) as typeof process.emitWarning;
+  try {
+    await answered(201, ok(INSTANCE, [DEPRECATED]), (c) =>
+      c.admin.createInstance("c", "inst", JSON_SCHEMA_INPUT, SchemaType.JSON),
+    );
+  } finally {
+    process.emitWarning = origEmit;
+  }
+  check(
+    "with no handler the server's JSON Schema deprecation is no XmemorySchemaNotice process warning",
+    deprecatedEmitted.length === 1 && deprecatedEmitted[0][1] === "DeprecationWarning",
+  );
+
+  const none = (await answered(200, ok(INSTANCE), (c) =>
+    c.admin.updateInstanceSchema("i", SCHEMA, SchemaType.YML, { onSchemaNotice }),
+  )) as { schema_notices?: unknown[] };
+  check("a change with no notes keeps none", none.schema_notices?.length === 0);
+
+  const odd: SchemaNotice[] = [];
+  const oddUpdate = (await answered(200, ok(INSTANCE, [null, "plain text"]), (c) =>
+    c.admin.updateInstanceSchema("i", SCHEMA, SchemaType.YML, { onSchemaNotice: (n) => odd.push(n) }),
+  )) as { schema_notices?: unknown[] };
+  check(
+    "a note that is no object is handed on, and kept, as its text",
+    JSON.stringify(odd) === JSON.stringify([{ message: "" }, { message: "plain text" }]) &&
+      JSON.stringify(oddUpdate.schema_notices) === JSON.stringify(odd),
+  );
+
+  // A code that is no string would make emitWarning throw after the change is made: it is left out.
+  const oddCodes: unknown[][] = [];
+  process.emitWarning = ((...args: unknown[]) => {
+    const options = args[1] as { code?: unknown };
+    if (options.code !== undefined && typeof options.code !== "string") throw new TypeError("ERR_INVALID_ARG_TYPE");
+    oddCodes.push(args);
+  }) as typeof process.emitWarning;
+  let oddCreate: unknown;
+  try {
+    oddCreate = await answered(201, ok(INSTANCE, [{ code: 7, message: "A note." }]), (c) =>
+      c.admin.createInstance("c", "inst", SCHEMA, SchemaType.YML),
+    );
+  } finally {
+    process.emitWarning = origEmit;
+  }
+  check(
+    "a note whose code is no string is a process warning without the code, and the create returns",
+    !(oddCreate instanceof Error) &&
+      oddCodes.length === 1 &&
+      JSON.stringify(oddCodes[0][1]) === JSON.stringify({ type: "XmemorySchemaNotice" }),
+  );
+
+  const invalidInput = { errors: [{ code: "INVALID_INPUT", message: "No key.", details: KEYLESS }] };
+  const created = await answered(422, invalidInput, (c) => c.admin.createInstance("c", "inst", SCHEMA, SchemaType.YML));
+  check(
+    "a create refused for an object with no key throws SchemaRejectedError",
+    created instanceof SchemaRejectedError &&
+      created instanceof XmemoryAPIError &&
+      created.schemaCode === SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY &&
+      created.code === "INVALID_INPUT" &&
+      created.name === "XmemoryAPIError",
+  );
+
+  const refusal = { status: "error", error_type: "invalid_schema_references", error_message: "No key.", details: KEYLESS };
+  for (const status of [422, 200]) {
+    const update = await answered(status, refusal, (c) => c.admin.updateInstanceSchema("i", SCHEMA, SchemaType.YML));
+    const dryRun = await answered(status, refusal, (c) => c.admin.dryRunMigration("i", SCHEMA, SchemaType.YML));
+    check(
+      `an update and a dry run refused (${status}) throw SchemaRejectedError`,
+      update instanceof SchemaRejectedError &&
+        dryRun instanceof SchemaRejectedError &&
+        update.schemaCode === SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY &&
+        update.code === "invalid_schema_references",
+    );
+  }
+
+  const unnamed = await answered(422, { ...refusal, details: { apply_error: "x" } }, (c) =>
+    c.admin.updateInstanceSchema("i", SCHEMA, SchemaType.YML),
+  );
+  check(
+    "a schema failure naming no schema problem throws what it threw before",
+    unnamed instanceof XmemoryAPIError && !(unnamed instanceof SchemaRejectedError),
+  );
+  const read = await answered(422, invalidInput, (c) => c.admin.getInstance("i"));
+  check(
+    "a call that sends no schema throws what it threw before",
+    read instanceof XmemoryAPIError && !(read instanceof SchemaRejectedError),
+  );
 }
 
 // ---------------------------------------------------------------------------
