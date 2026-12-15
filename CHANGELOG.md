@@ -2,6 +2,16 @@
 
 All notable changes to the `xmemory` npm package are documented here.
 
+## 4.1.1
+
+Docs: a relation's own fields are set by text writes too.
+
+### Changed
+
+- The README's "Fields on a relation" says text writes set a relation's own
+  fields too, and that such a field may be `required`; `AddRelation.fields`
+  no longer says none may be `required`.
+
 ## 4.1.0
 
 Every key field required: the notes a schema change gets, and the schema refused
