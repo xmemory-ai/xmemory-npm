@@ -2,6 +2,15 @@
 
 All notable changes to the `xmemory` npm package are documented here.
 
+## 4.1.2
+
+### Changed
+
+- Docs: the `RelationCreatePayload`, `RelationUpdatePayload` and
+  `RelationDeletePayload` doc comments and the README say how `key` names one of
+  several links between the same records on a relation with a key that names its
+  own fields, and that a `create` of a key such a link already holds is refused.
+
 ## 4.1.1
 
 Docs: a relation's own fields are set by text writes too.

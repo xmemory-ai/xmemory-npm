@@ -466,7 +466,11 @@ relations:
 - A relation `create` takes their values in `values`, and an `update` names one
   link by every endpoint and sets them (see the example under `inst.write`). A
   key over the relation's roles, as above, keeps the same two records to one
-  link, so an `update` by their endpoints never finds more than one.
+  link, so an `update` by their endpoints never finds more than one. A key that
+  also names some of the relation's fields lets the same records share several
+  links, one per value of those fields: an `update` or `delete` names one by every
+  endpoint and its values of those fields in `key`, and a `create` of a key that
+  a link between them already holds is refused.
 - From text, a link's number field takes only a number the text writes in
   digits, such as `3000000` or `3,000,000`: a number with a percent, per mille
   or per ten thousand sign (`15%`), a scale word (`3 million`), digits in spaced

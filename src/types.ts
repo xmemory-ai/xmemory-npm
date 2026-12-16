@@ -892,23 +892,31 @@ export interface ObjectDeletePayload {
   allow_bulk?: boolean;
 }
 
-/** Create a relation between the `endpoints`, with optional own-field `values`. */
+/** Create a link between the `endpoints`, with the relation's own-field
+ * `values`. On a relation with a key that names its own fields, `values` gives
+ * each of them, and a create of a key that a link between the same records
+ * already holds is refused: update that link instead. */
 export interface RelationCreatePayload {
   endpoints: RelationEndpoint[];
   values?: Record<string, unknown>;
 }
 
 /** Update a relation's own fields on one link, named by its `endpoints` (one per
- * relation role); endpoints that match several links are refused. A `null` value
- * in `values` clears that field. */
+ * relation role); endpoints that match several links are refused. On a relation
+ * with a key that names its own fields, `key` holds the link's values of those
+ * fields, beside every endpoint, to name one of the links between the same
+ * records; a key field in `values` changes that link's key. A `null` value in
+ * `values` clears that field, never a key field. */
 export interface RelationUpdatePayload {
   key?: Record<string, unknown>;
   endpoints?: RelationEndpoint[];
   values: Record<string, unknown>;
 }
 
-/** Delete the links matched by `endpoints` (a subset is allowed). Deleting more
- * than one matched link requires `allow_bulk_delete: true`. */
+/** Delete the links matched by `endpoints` (a subset is allowed), or, on a
+ * relation with a key that names its own fields, the one link that every
+ * endpoint and its values of those fields in `key` name. Deleting more than one
+ * matched link requires `allow_bulk_delete: true`. */
 export interface RelationDeletePayload {
   key?: Record<string, unknown>;
   endpoints?: RelationEndpoint[];
