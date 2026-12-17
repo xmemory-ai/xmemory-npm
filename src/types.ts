@@ -1353,8 +1353,9 @@ export interface WriteContextOptions {
   /**
    * The day the text was written, `YYYY-MM-DD`. A date the text gives without a
    * year, or counts from when it was written ("tomorrow", "next week"), is
-   * resolved from it, unless the text states its own date. Left unset, the
-   * write is dated by the day it arrives in `timezone`, else in UTC.
+   * resolved from it, unless the text states its own date. It reads a text
+   * write only: mutations give their dates in full. Left unset, a text write is
+   * dated by the day it arrives in `timezone`, else in UTC.
    */
   referenceDate?: string;
   /**
@@ -1364,11 +1365,12 @@ export interface WriteContextOptions {
    * all-digit date's order (`03/04/2026`) on a `date` or `datetime` format, the
    * decimal mark on a `number` format, and the country of a phone number written
    * without one on a `phone` format. A field that declares the date order its
-   * description writes (`DD/MM/YYYY`) keeps that order. A bare language such as
-   * `"en"`, or a tag the server does
-   * not accept, is refused before anything is written: the call throws
-   * `WriteRejectedError` with `status` 422, whose message lists the accepted
-   * tags.
+   * description writes (`DD/MM/YYYY`) keeps that order. A field whose
+   * description writes an order it does not declare keeps, as written, an
+   * all-digit date the locale reads in another order. A bare language such as
+   * `"en"`, or a tag the server does not accept, is refused before anything is
+   * written: the call throws `WriteRejectedError` with `status` 422, whose
+   * message lists the accepted tags.
    */
   locale?: string;
   /**
