@@ -378,8 +378,8 @@ await inst.write("Bob's contract starts 03/04/2026 at 9:30.", {
   where neither the value nor the schema states one: a zone or offset the value
   states comes first, then the field's format, then the schema's zone.
 
-A field that declares no `format` reads the values it is given as before, and
-values already stored are never read in either. A bare language such as `"en"`,
+A field that declares no `format` reads the values it is given as before.
+A bare language such as `"en"`,
 a tag the server does not accept, or an unknown or wrongly cased zone name is
 refused before anything is written: the call throws `WriteRejectedError` (see
 [Error handling](#error-handling)) with status 422, and a refused locale's

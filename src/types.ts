@@ -1347,8 +1347,7 @@ export interface ReadOptions {
  * write with no `writeContext` sends what it sent before, whatever else its
  * options object holds. The locale and the zone fill in only what the schema
  * leaves open in values given to a field that declares a matching `format`; a
- * field that declares none reads its values as before, and values already
- * stored are never read in either.
+ * field that declares none reads its values as before.
  */
 export interface WriteContextOptions {
   /**
