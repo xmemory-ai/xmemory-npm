@@ -344,9 +344,9 @@ and where a write's text was written. Each is sent only when given and not
 empty, and a write without it runs as before: only `writeContext` is read for
 them, so settings an app shares between calls never change how a write reads its
 values. Below, the field that holds the contract's start declares a `datetime`
-format with no date order or zone of its own, its description writes neither,
-and the schema sets no locale or zone, so `locale` and `timezone` read the date
-and the time:
+format with no date order or zone of its own, its description writes no date
+order, and the schema sets no locale or zone, so `locale` and `timezone` read
+the date and the time:
 
 ```typescript
 await inst.write("Bob's contract starts 03/04/2026 at 9:30.", {
@@ -369,14 +369,14 @@ await inst.write("Bob's contract starts 03/04/2026 at 9:30.", {
   `datetime` format (`03/04/2026` is 3 April in `en-GB` and March 4 in
   `en-US`), the decimal mark on a `number` format, and the country of a phone
   number written without one on a `phone` format. The field's own format
-  decides first, then what its description writes (a date order such as
-  `DD/MM/YYYY`), then the schema's locale; the write's locale settles only
-  what none of them says.
+  decides first, then, for an all-digit date's order only, what its description
+  writes (such as `DD/MM/YYYY`), then the schema's locale; the write's locale
+  settles only what none of them says. A description never sets the decimal
+  mark or a phone number's country.
 - `timezone`, an IANA name such as `"Europe/Paris"`, is the zone of the dates
   and times this write gives to a field with a `datetime` or `time` format,
   where neither the value nor the schema states one: a zone or offset the value
-  states comes first, then the field's format, then its description, then the
-  schema's zone.
+  states comes first, then the field's format, then the schema's zone.
 
 A field that declares no `format` reads the values it is given as before, and
 values already stored are never read in either. A bare language such as `"en"`,
