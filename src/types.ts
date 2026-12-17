@@ -1342,12 +1342,12 @@ export interface ReadOptions {
 }
 
 /**
- * When and where a write's text was written, taken by a text write and a
- * structured one alike. Each is sent only when given and not empty; a write
- * naming none of them sends what it sent before. The locale and the zone read
- * only values given to a field that declares a matching `format`; a field that
- * declares none reads its values as before, and values already stored are never
- * read in either.
+ * When and where a write's text was written: the `writeContext` option of a text
+ * write and a structured one alike. Each is sent only when given and not empty; a
+ * write with no `writeContext` sends what it sent before, whatever else its
+ * options object holds. The locale and the zone read only values given to a field
+ * that declares a matching `format`; a field that declares none reads its values
+ * as before, and values already stored are never read in either.
  */
 export interface WriteContextOptions {
   /**
@@ -1382,9 +1382,12 @@ export interface WriteContextOptions {
 }
 
 /** Options of a structured write (`WriteMutation[]`): no extraction options apply. */
-export interface StructuredWriteOptions extends RequestOptions, WriteContextOptions {}
+export interface StructuredWriteOptions extends RequestOptions {
+  /** When and where the mutations' values were written; see {@link WriteContextOptions}. */
+  writeContext?: WriteContextOptions;
+}
 
-export interface WriteOptions extends WriteContextOptions {
+export interface WriteOptions {
   /**
    * @deprecated Ignored: the server runs one extraction pipeline for every
    * text write. The SDK accepts it and does not send it.
@@ -1403,6 +1406,8 @@ export interface WriteOptions extends WriteContextOptions {
    */
   scope?: WriteScope;
   timeoutMs?: number;
+  /** When and where the text was written; see {@link WriteContextOptions}. */
+  writeContext?: WriteContextOptions;
 }
 
 export interface CreateInstanceOptions {

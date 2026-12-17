@@ -198,7 +198,7 @@ function mockFetch(
 // ---------------------------------------------------------------------------
 
 {
-  // tsc checks these lines: the options are exactly the ones 3.26.0 declared and the three optional ones 4.2.0 added,
+  // tsc checks these lines: the options are exactly the ones 3.26.0 declared and the one 4.2.0 added, `writeContext`,
   // modifiers included (a type checker's identity, which tells `readonly` apart), so a call that type-checked against
   // 3.26.0 still does.
   type Exactly<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -209,16 +209,14 @@ function mockFetch(
       diffEngine?: boolean;
       scope?: WriteScope;
       timeoutMs?: number;
-      referenceDate?: string;
-      locale?: string;
-      timezone?: string;
+      writeContext?: WriteContextOptions;
     }
   > = true;
-  // The mutations form takes what it took (`RequestOptions`) and the same three.
-  const sameStructured: Exactly<
-    StructuredWriteOptions,
-    { timeoutMs?: number; referenceDate?: string; locale?: string; timezone?: string }
-  > = true;
+  // The mutations form takes what it took (`RequestOptions`) and the same `writeContext`.
+  const sameStructured: Exactly<StructuredWriteOptions, { timeoutMs?: number; writeContext?: WriteContextOptions }> =
+    true;
+  const sameContext: Exactly<WriteContextOptions, { referenceDate?: string; locale?: string; timezone?: string }> =
+    true;
   const sameLogic: Exactly<ExtractionLogic, "fast" | "deep"> = true;
   const kept: WriteOptions = { diffEngine: true, extractionLogic: "fast" };
   // The option kept for the server's own use, the ignored extraction mode and its type are marked deprecated in the
@@ -259,7 +257,11 @@ function mockFetch(
     const file = declarationsOf(config);
     check(
       `WriteOptions: every option 3.26.0 declared and the one kept for the server deprecated (${config})`,
-      sameShape && sameStructured && kept.diffEngine === true && optionDeprecated(file, "WriteOptions", "diffEngine"),
+      sameShape &&
+        sameStructured &&
+        sameContext &&
+        kept.diffEngine === true &&
+        optionDeprecated(file, "WriteOptions", "diffEngine"),
     );
     check(
       `WriteOptions: extractionLogic kept and deprecated (${config})`,
@@ -308,7 +310,7 @@ function mockFetch(
 }
 
 // ---------------------------------------------------------------------------
-// Test: when and where the text was written — sent only when given, either input
+// Test: when and where the text was written — sent only when given under `writeContext`, either input
 // ---------------------------------------------------------------------------
 
 {
@@ -322,54 +324,91 @@ function mockFetch(
 
   const c = new XmemoryClient({ url: "http://localhost:1", apiKey: "t" });
   const inst = c.instance("test-inst");
-  const given = { referenceDate: "2026-03-01", locale: "en-GB", timezone: "Europe/London" };
+  const given: WriteContextOptions = { referenceDate: "2026-03-01", locale: "en-GB", timezone: "Europe/London" };
   const wire = { reference_date: "2026-03-01", locale: "en-GB", timezone: "Europe/London" };
   const mutation: WriteMutation = {
     object_mutation: { object_type: "person", create: { key: { name: "Bob" }, values: { role: "designer" } } },
   };
+  const sent = (body: Record<string, unknown>) => JSON.stringify(capturedBody) === JSON.stringify(body);
 
-  await inst.write("hello", given);
+  await inst.write("hello", { writeContext: given });
+  check("write: the three are sent under their wire names", sent({ text: "hello", ...wire }));
+
+  await inst.writeAsync("hello", { writeContext: given });
+  check("writeAsync: the three are sent under their wire names", sent({ text: "hello", ...wire }));
+
+  await inst.write([mutation], { writeContext: given });
+  check("write: mutations carry the three too", sent({ structured_mutations: [mutation], ...wire }));
+
+  // The mutations form of writeAsync, given a fresh literal that names all three beside a timeout.
+  await inst.writeAsync([mutation], {
+    timeoutMs: 5000,
+    writeContext: { referenceDate: "2026-02-14", locale: "de-DE", timezone: "Europe/Berlin" },
+  });
   check(
-    "write: the three are sent under their wire names",
-    JSON.stringify(capturedBody) === JSON.stringify({ text: "hello", ...wire }),
+    "writeAsync: mutations carry all three given",
+    sent({
+      structured_mutations: [mutation],
+      reference_date: "2026-02-14",
+      locale: "de-DE",
+      timezone: "Europe/Berlin",
+    }),
   );
 
-  await inst.writeAsync("hello", given);
-  check(
-    "writeAsync: the three are sent under their wire names",
-    JSON.stringify(capturedBody) === JSON.stringify({ text: "hello", ...wire }),
-  );
-
-  await inst.write([mutation], given);
-  check(
-    "write: mutations carry the three too",
-    JSON.stringify(capturedBody) === JSON.stringify({ structured_mutations: [mutation], ...wire }),
-  );
-
-  await inst.writeAsync([mutation], { locale: "de-DE", timeoutMs: 5000 });
-  check(
-    "writeAsync: mutations carry only the one given",
-    JSON.stringify(capturedBody) === JSON.stringify({ structured_mutations: [mutation], locale: "de-DE" }),
-  );
-
-  await inst.write("hello", { timezone: "Europe/Paris" });
-  check(
-    "write: only the one given is sent",
-    JSON.stringify(capturedBody) === JSON.stringify({ text: "hello", timezone: "Europe/Paris" }),
-  );
+  await inst.write("hello", { writeContext: { timezone: "Europe/Paris" } });
+  check("write: only the one given is sent", sent({ text: "hello", timezone: "Europe/Paris" }));
 
   await inst.write("hello");
-  check("write: none is sent when unset", JSON.stringify(capturedBody) === JSON.stringify({ text: "hello" }));
+  check("write: none is sent when unset", sent({ text: "hello" }));
 
   const empty: WriteContextOptions = { referenceDate: "", locale: "", timezone: "" };
-  await inst.write("hello", empty);
-  check("write: none is sent when empty", JSON.stringify(capturedBody) === JSON.stringify({ text: "hello" }));
+  await inst.write("hello", { writeContext: empty });
+  check("write: none is sent when empty", sent({ text: "hello" }));
 
-  await inst.writeAsync([mutation], empty);
+  await inst.writeAsync([mutation], { writeContext: empty });
+  check("writeAsync: mutations send none when empty", sent({ structured_mutations: [mutation] }));
+
+  // A JavaScript caller's null is left out as an unset option is.
+  await inst.write("hello", { writeContext: { locale: null, timezone: null } as unknown as WriteContextOptions });
+  check("write: a null locale or zone is not sent", sent({ text: "hello" }));
+
+  // Each option is read once, so a getter answers once.
+  let localeReads = 0;
+  await inst.write("hello", {
+    writeContext: {
+      get locale() {
+        localeReads += 1;
+        return "en-GB";
+      },
+    },
+  });
+  check("write: a locale getter is read once", sent({ text: "hello", locale: "en-GB" }) && localeReads === 1);
+
+  let contextReads = 0;
+  const options = {
+    get writeContext(): WriteContextOptions {
+      contextReads += 1;
+      return { locale: "en-GB" };
+    },
+  };
+  await inst.writeAsync([mutation], options);
   check(
-    "writeAsync: mutations send none when empty",
-    JSON.stringify(capturedBody) === JSON.stringify({ structured_mutations: [mutation] }),
+    "writeAsync: the writeContext getter is read once",
+    sent({ structured_mutations: [mutation], locale: "en-GB" }) && contextReads === 1,
   );
+
+  // Settings an app already shares between calls may hold keys of these names at the top level, with types of their
+  // own (tsc checks that this object is still taken). They are not write context: none is sent, so upgrading changes
+  // how no existing write reads its values.
+  const shared = { timeoutMs: 5000, locale: "en-US", timezone: "America/New_York", referenceDate: new Date(0) };
+  await inst.write("hello", shared);
+  check("write: shared top-level settings are not sent", sent({ text: "hello" }));
+  await inst.writeAsync("hello", shared);
+  check("writeAsync: shared top-level settings are not sent", sent({ text: "hello" }));
+  await inst.write([mutation], shared);
+  check("write: mutations send no shared top-level settings", sent({ structured_mutations: [mutation] }));
+  await inst.writeAsync([mutation], shared);
+  check("writeAsync: mutations send no shared top-level settings", sent({ structured_mutations: [mutation] }));
 
   globalThis.fetch = origFetch;
 }

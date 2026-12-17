@@ -262,11 +262,10 @@ Every data operation — `read`, `write`, `writeAsync`, `writeStatus` — carrie
 `console_url`, the deep link to that call's trace. It is per operation rather than per
 record, and `null` when the server has no console configured.
 
-Options: `{ scope?, referenceDate?, locale?, timezone?, timeoutMs? }`. A
-structured write, below, does no extraction. See [Scoped writes](#scoped-writes)
-for `scope` and its `mode`, and
-[When and where the text was written](#when-and-where-the-text-was-written) for
-`referenceDate`, `locale` and `timezone`.
+Options: `{ scope?, writeContext?, timeoutMs? }`. A structured write, below,
+does no extraction. See [Scoped writes](#scoped-writes) for `scope` and its
+`mode`, and [When and where the text was written](#when-and-where-the-text-was-written)
+for `writeContext`.
 
 Or pass a `WriteMutation[]` for **structured writes** — deterministic, LLM-free
 create/update/delete mutations applied in array order (later mutations may
@@ -335,20 +334,25 @@ await inst.write([
 ]);
 ```
 
-Options for the mutations form: `{ referenceDate?, locale?, timezone?, timeoutMs? }`
-(extraction options don't apply).
+Options for the mutations form: `{ writeContext?, timeoutMs? }` (extraction
+options don't apply).
 
 #### When and where the text was written
 
-Three options say when and where a write's text was written. Each is sent only
-when given and not empty, and a write naming none of them runs as before. Below,
-the field that holds the contract's start declares a `datetime` format:
+The `writeContext` option, `{ referenceDate?, locale?, timezone? }`, says when
+and where a write's text was written. Each is sent only when given and not
+empty, and a write without it runs as before: only `writeContext` is read for
+them, so settings an app shares between calls never change how a write reads its
+values. Below, the field that holds the contract's start declares a `datetime`
+format:
 
 ```typescript
 await inst.write("Bob's contract starts 03/04/2026 at 9:30.", {
-  referenceDate: "2026-03-01",
-  locale: "en-GB",
-  timezone: "Europe/London",
+  writeContext: {
+    referenceDate: "2026-03-01",
+    locale: "en-GB",
+    timezone: "Europe/London",
+  },
 });
 ```
 

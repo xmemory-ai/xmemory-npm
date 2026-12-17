@@ -82,14 +82,15 @@ function checkTargets(mutations: readonly WriteMutation[]): void {
   });
 }
 
-/** The write's `reference_date`, `locale` and `timezone` for the wire: each option
- * read once, so a getter answers once, and sent only when the caller gives one
- * that is not empty. */
-function writeContext(options?: WriteContextOptions): Record<string, unknown> {
+/** The write's `reference_date`, `locale` and `timezone` for the wire, from its
+ * `writeContext` alone: each option read once, so a getter answers once, and sent
+ * only when the caller gives one that is not empty. */
+function writeContext(options?: WriteOptions): Record<string, unknown> {
   const sent: Record<string, unknown> = {};
-  const referenceDate = options?.referenceDate;
-  const locale = options?.locale;
-  const timezone = options?.timezone;
+  const context: WriteContextOptions | undefined = options?.writeContext;
+  const referenceDate = context?.referenceDate;
+  const locale = context?.locale;
+  const timezone = context?.timezone;
   if (referenceDate != null && referenceDate !== "") sent.reference_date = referenceDate;
   if (locale != null && locale !== "") sent.locale = locale;
   if (timezone != null && timezone !== "") sent.timezone = timezone;
@@ -447,12 +448,11 @@ export class InstanceHandle {
    * resolving a scope answers whether each named object is stored, and a
    * drop-mode report says what the skipped changes would have written.
    *
-   * Pass `referenceDate`, `locale` and `timezone`, with either input, to say
-   * when and where the text was written; each is sent only when given and not
-   * empty (see
-   * {@link WriteContextOptions}). The locale and the zone read the values this
-   * write gives to fields that declare a matching `format`, never a stored one,
-   * and a refused locale or zone throws
+   * Pass `writeContext` — `{ referenceDate, locale, timezone }`, with either
+   * input — to say when and where the text was written; each is sent only when
+   * given and not empty (see {@link WriteContextOptions}). The locale and the zone
+   * read the values this write gives to fields that declare a matching `format`,
+   * never a stored one, and a refused locale or zone throws
    * `WriteRejectedError` with `status` 422 before anything is written.
    *
    * Every write joins the instance's write queue, text and mutations alike, and
@@ -477,8 +477,8 @@ export class InstanceHandle {
   /**
    * Submit a write job and return immediately with a `write_id` for polling.
    * Accepts the same text / `WriteMutation[]` dual input as {@link write}, and
-   * the same `scope`, `referenceDate`, `locale` and `timezone`; a refused locale
-   * or zone throws before there is a write to poll. Under the default
+   * the same `scope` and `writeContext`; a refused locale or zone throws before
+   * there is a write to poll. Under the default
    * `"reject"` mode a scope violation is
    * reported by {@link writeStatus} as a failed write; under `"drop"` the write
    * completes, and what it skipped rides the completed status as `changes`.

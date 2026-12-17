@@ -8,16 +8,17 @@ A write can say when and where its text was written.
 
 ### Added
 
-- `write` and `writeAsync` take `referenceDate` (a `YYYY-MM-DD` string), `locale`
-  (a BCP 47 tag such as `"en-GB"`) and `timezone` (an IANA name such as
-  `"Europe/Paris"`), with text and with mutations alike, each sent only when
-  given and not empty. The locale and the zone read the values the write gives
-  to fields that declare a matching `format`, never a stored one; a write naming
-  none of them sends what it sent before. A
-  refused locale or zone throws `WriteRejectedError` with status 422. The
-  README's "When and where the text was written" says what each one reads.
-- `WriteContextOptions` (the three options) and `StructuredWriteOptions` (the
-  options of the mutations form) are exported. The mutations form took
+- `write` and `writeAsync` take a `writeContext` option holding `referenceDate`
+  (a `YYYY-MM-DD` string), `locale` (a BCP 47 tag such as `"en-GB"`) and
+  `timezone` (an IANA name such as `"Europe/Paris"`), with text and with
+  mutations alike, each sent only when given and not empty. The locale and the
+  zone read the values the write gives to fields that declare a matching
+  `format`, never a stored one; a write without `writeContext` sends what it
+  sent before, whatever else its options object holds. A refused locale or zone
+  throws `WriteRejectedError` with status 422. The README's "When and where the
+  text was written" says what each one reads.
+- `WriteContextOptions` (the `writeContext` option) and `StructuredWriteOptions`
+  (the options of the mutations form) are exported. The mutations form took
   `RequestOptions` before; `StructuredWriteOptions` extends it.
 
 ### Changed
