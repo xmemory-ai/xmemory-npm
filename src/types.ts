@@ -1344,8 +1344,10 @@ export interface ReadOptions {
 /**
  * When and where a write's text was written, taken by a text write and a
  * structured one alike. Each is sent only when given and not empty; a write
- * naming none of them sends what it sent before. Values already stored are never read in the
- * locale or the zone.
+ * naming none of them sends what it sent before. The locale and the zone read
+ * only values given to a field that declares a matching `format`; a field that
+ * declares none reads its values as before, and values already stored are never
+ * read in either.
  */
 export interface WriteContextOptions {
   /**
@@ -1357,11 +1359,13 @@ export interface WriteContextOptions {
   referenceDate?: string;
   /**
    * The locale the text was written in, a BCP 47 tag such as `"en-GB"` or
-   * `"de-DE"`, in any case. It reads the values this write gives, ahead of a
-   * field's or the schema's locale: an all-digit date's order (`03/04/2026`),
-   * the decimal mark, and the country of a phone number written without one. A
-   * field that declares the date order its description writes (`DD/MM/YYYY`)
-   * keeps that order. A bare language such as `"en"`, or a tag the server does
+   * `"de-DE"`, in any case. It reads the values this write gives to a field that
+   * declares a `format`, ahead of that field's or the schema's locale: an
+   * all-digit date's order (`03/04/2026`) on a `date` or `datetime` format, the
+   * decimal mark on a `number` format, and the country of a phone number written
+   * without one on a `phone` format. A field that declares the date order its
+   * description writes (`DD/MM/YYYY`) keeps that order. A bare language such as
+   * `"en"`, or a tag the server does
    * not accept, is refused before anything is written: the call throws
    * `WriteRejectedError` with `status` 422, whose message lists the accepted
    * tags.
@@ -1370,8 +1374,9 @@ export interface WriteContextOptions {
   /**
    * The time zone the text's times are in, an IANA name such as
    * `"Europe/Paris"`. It reads the dates and times this write gives that state
-   * no zone, ahead of a field's or the schema's zone. An unknown or wrongly
-   * cased name is refused as a locale is.
+   * no zone to a field with a `datetime` or `time` format, ahead of that field's
+   * or the schema's zone. An unknown or wrongly cased name is refused as a
+   * locale is.
    */
   timezone?: string;
 }
