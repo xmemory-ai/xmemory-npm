@@ -34,6 +34,8 @@ import {
   type WriteResult,
   type WriteStatusResult,
   type WriteOptions,
+  type WriteContextOptions,
+  type StructuredWriteOptions,
   type RequestOptions,
   type WriteError,
   type ExtractionLogic,
@@ -196,12 +198,26 @@ function mockFetch(
 // ---------------------------------------------------------------------------
 
 {
-  // tsc checks these lines: the options are exactly the ones 3.26.0 declared, modifiers included (a type checker's
-  // identity, which tells `readonly` apart), so a call that type-checked against 3.26.0 still does.
+  // tsc checks these lines: the options are exactly the ones 3.26.0 declared and the three optional ones 4.2.0 added,
+  // modifiers included (a type checker's identity, which tells `readonly` apart), so a call that type-checked against
+  // 3.26.0 still does.
   type Exactly<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
   const sameShape: Exactly<
     WriteOptions,
-    { extractionLogic?: ExtractionLogic; diffEngine?: boolean; scope?: WriteScope; timeoutMs?: number }
+    {
+      extractionLogic?: ExtractionLogic;
+      diffEngine?: boolean;
+      scope?: WriteScope;
+      timeoutMs?: number;
+      referenceDate?: string;
+      locale?: string;
+      timezone?: string;
+    }
+  > = true;
+  // The mutations form takes what it took (`RequestOptions`) and the same three.
+  const sameStructured: Exactly<
+    StructuredWriteOptions,
+    { timeoutMs?: number; referenceDate?: string; locale?: string; timezone?: string }
   > = true;
   const sameLogic: Exactly<ExtractionLogic, "fast" | "deep"> = true;
   const kept: WriteOptions = { diffEngine: true, extractionLogic: "fast" };
@@ -243,7 +259,7 @@ function mockFetch(
     const file = declarationsOf(config);
     check(
       `WriteOptions: every option 3.26.0 declared and the one kept for the server deprecated (${config})`,
-      sameShape && kept.diffEngine === true && optionDeprecated(file, "WriteOptions", "diffEngine"),
+      sameShape && sameStructured && kept.diffEngine === true && optionDeprecated(file, "WriteOptions", "diffEngine"),
     );
     check(
       `WriteOptions: extractionLogic kept and deprecated (${config})`,
@@ -287,6 +303,73 @@ function mockFetch(
 
   await inst.write("hello");
   check("write: the option is not sent when unset", !("use_diff_engine" in capturedBody));
+
+  globalThis.fetch = origFetch;
+}
+
+// ---------------------------------------------------------------------------
+// Test: when and where the text was written — sent only when given, either input
+// ---------------------------------------------------------------------------
+
+{
+  let capturedBody: Record<string, unknown> = {};
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = mockFetch((_url, init) => {
+    capturedBody = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+    return { status: 200, body: { items: [{ write_id: "w1", trace_id: "t1" }] } };
+  });
+
+  const c = new XmemoryClient({ url: "http://localhost:1", apiKey: "t" });
+  const inst = c.instance("test-inst");
+  const given = { referenceDate: "2026-03-01", locale: "en-GB", timezone: "Europe/London" };
+  const wire = { reference_date: "2026-03-01", locale: "en-GB", timezone: "Europe/London" };
+  const mutation: WriteMutation = {
+    object_mutation: { object_type: "person", create: { key: { name: "Bob" }, values: { role: "designer" } } },
+  };
+
+  await inst.write("hello", given);
+  check(
+    "write: the three are sent under their wire names",
+    JSON.stringify(capturedBody) === JSON.stringify({ text: "hello", ...wire }),
+  );
+
+  await inst.writeAsync("hello", given);
+  check(
+    "writeAsync: the three are sent under their wire names",
+    JSON.stringify(capturedBody) === JSON.stringify({ text: "hello", ...wire }),
+  );
+
+  await inst.write([mutation], given);
+  check(
+    "write: mutations carry the three too",
+    JSON.stringify(capturedBody) === JSON.stringify({ structured_mutations: [mutation], ...wire }),
+  );
+
+  await inst.writeAsync([mutation], { locale: "de-DE", timeoutMs: 5000 });
+  check(
+    "writeAsync: mutations carry only the one given",
+    JSON.stringify(capturedBody) === JSON.stringify({ structured_mutations: [mutation], locale: "de-DE" }),
+  );
+
+  await inst.write("hello", { timezone: "Europe/Paris" });
+  check(
+    "write: only the one given is sent",
+    JSON.stringify(capturedBody) === JSON.stringify({ text: "hello", timezone: "Europe/Paris" }),
+  );
+
+  await inst.write("hello");
+  check("write: none is sent when unset", JSON.stringify(capturedBody) === JSON.stringify({ text: "hello" }));
+
+  const empty: WriteContextOptions = { referenceDate: "", locale: "", timezone: "" };
+  await inst.write("hello", empty);
+  check("write: none is sent when empty", JSON.stringify(capturedBody) === JSON.stringify({ text: "hello" }));
+
+  await inst.writeAsync([mutation], empty);
+  check(
+    "writeAsync: mutations send none when empty",
+    JSON.stringify(capturedBody) === JSON.stringify({ structured_mutations: [mutation] }),
+  );
 
   globalThis.fetch = origFetch;
 }

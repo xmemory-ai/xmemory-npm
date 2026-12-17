@@ -1065,8 +1065,9 @@ export interface AddRelation {
   on_delete?: Record<string, OnDelete> | null;
   /** The relation's own fields: values that belong to one link, such as a
    * person's title at a company. They are set when the relation is added; no
-   * migration op changes them later. None of them may declare a format. Leave
-   * the key out for a relation without fields of its own. */
+   * migration op changes them later. One may declare a `number` format, as an
+   * object's field may; any other format `kind` is refused. Leave the key out
+   * for a relation without fields of its own. */
   fields?: FieldSpec[];
   should_backfill?: boolean;
 }
@@ -1340,7 +1341,45 @@ export interface ReadOptions {
   timeoutMs?: number;
 }
 
-export interface WriteOptions {
+/**
+ * When and where a write's text was written, taken by a text write and a
+ * structured one alike. Each is sent only when given and not empty; a write
+ * naming none of them sends what it sent before. Values already stored are never read in the
+ * locale or the zone.
+ */
+export interface WriteContextOptions {
+  /**
+   * The day the text was written, `YYYY-MM-DD`. A date the text gives without a
+   * year, or counts from when it was written ("tomorrow", "next week"), is
+   * resolved from it, unless the text states its own date. Left unset, the
+   * write is dated by the day it arrives in `timezone`, else in UTC.
+   */
+  referenceDate?: string;
+  /**
+   * The locale the text was written in, a BCP 47 tag such as `"en-GB"` or
+   * `"de-DE"`, in any case. It reads the values this write gives, ahead of a
+   * field's or the schema's locale: an all-digit date's order (`03/04/2026`),
+   * the decimal mark, and the country of a phone number written without one. A
+   * field that declares the date order its description writes (`DD/MM/YYYY`)
+   * keeps that order. A bare language such as `"en"`, or a tag the server does
+   * not accept, is refused before anything is written: the call throws
+   * `WriteRejectedError` with `status` 422, whose message lists the accepted
+   * tags.
+   */
+  locale?: string;
+  /**
+   * The time zone the text's times are in, an IANA name such as
+   * `"Europe/Paris"`. It reads the dates and times this write gives that state
+   * no zone, ahead of a field's or the schema's zone. An unknown or wrongly
+   * cased name is refused as a locale is.
+   */
+  timezone?: string;
+}
+
+/** Options of a structured write (`WriteMutation[]`): no extraction options apply. */
+export interface StructuredWriteOptions extends RequestOptions, WriteContextOptions {}
+
+export interface WriteOptions extends WriteContextOptions {
   /**
    * @deprecated Ignored: the server runs one extraction pipeline for every
    * text write. The SDK accepts it and does not send it.
@@ -1354,7 +1393,8 @@ export interface WriteOptions {
   /**
    * Anchor a text write to a set of concrete existing objects, confining it to
    * them. Text writes only — the `WriteMutation[]` overload takes
-   * `RequestOptions`, so the combination the server rejects will not compile.
+   * `StructuredWriteOptions`, so the combination the server rejects will not
+   * compile.
    */
   scope?: WriteScope;
   timeoutMs?: number;
