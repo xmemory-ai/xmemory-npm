@@ -344,9 +344,9 @@ and where a write's text was written. Each is sent only when given and not
 empty, and a write without it runs as before: only `writeContext` is read for
 them, so settings an app shares between calls never change how a write reads its
 values. Below, the field that holds the contract's start declares a `datetime`
-format with no date order or zone of its own, its description writes no date
-order, and the schema sets no locale or zone, so `locale` and `timezone` read
-the date and the time:
+format with no date order or zone of its own, neither its description nor its
+object's writes a date order, and the schema sets no locale or zone, so `locale`
+and `timezone` read the date and the time:
 
 ```typescript
 await inst.write("Bob's contract starts 03/04/2026 at 9:30.", {
