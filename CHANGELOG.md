@@ -13,9 +13,9 @@ A write can say when and where its text was written.
   `timezone` (an IANA name such as `"Europe/Paris"`), with text and with
   mutations alike, each sent only when given and not empty. The locale and the
   zone fill in only what the schema leaves open in the values the write gives
-  to fields that declare a matching `format`, never a stored one: a zone the
-  value states, the field's format and the schema's own locale or zone come
-  first, as does a field's description for an all-digit date's order only. A
+  to fields that declare a matching `format`: a zone the value states, the
+  field's format and the schema's own locale or zone come first, as does a
+  field's description, or its object's, for an all-digit date's order only. A
   write without `writeContext` sends what it sent before, whatever else its
   options object holds. A refused locale or zone throws `WriteRejectedError`
   with status 422. The README's "When and where the text was written" says what

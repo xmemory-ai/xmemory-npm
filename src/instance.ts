@@ -452,8 +452,7 @@ export class InstanceHandle {
    * input — to say when and where the text was written; each is sent only when
    * given and not empty (see {@link WriteContextOptions}). The locale and the zone
    * fill in only what the schema leaves open in the values this write gives to
-   * fields that declare a matching `format`, never a stored one, and a refused
-   * locale or zone throws
+   * fields that declare a matching `format`, and a refused locale or zone throws
    * `WriteRejectedError` with `status` 422 before anything is written.
    *
    * Every write joins the instance's write queue, text and mutations alike, and
