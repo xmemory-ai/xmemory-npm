@@ -17,10 +17,12 @@ import type {
   RequestOptions,
   ReviewSuggestionsResult,
   ScopeObject,
+  StructuredWriteOptions,
   SuggestionRequestOptions,
   TaggedReaderResult,
   ToolDescription,
   ToolParameterDescription,
+  WriteContextOptions,
   WriteMutation,
   WriteOptions,
   WriteError,
@@ -80,6 +82,21 @@ function checkTargets(mutations: readonly WriteMutation[]): void {
   });
 }
 
+/** The write's `reference_date`, `locale` and `timezone` for the wire, from its
+ * `writeContext` alone: each option read once, so a getter answers once, and sent
+ * only when the caller gives one that is not empty. */
+function writeContext(options?: WriteOptions): Record<string, unknown> {
+  const sent: Record<string, unknown> = {};
+  const context: WriteContextOptions | undefined = options?.writeContext;
+  const referenceDate = context?.referenceDate;
+  const locale = context?.locale;
+  const timezone = context?.timezone;
+  if (referenceDate != null && referenceDate !== "") sent.reference_date = referenceDate;
+  if (locale != null && locale !== "") sent.locale = locale;
+  if (timezone != null && timezone !== "") sent.timezone = timezone;
+  return sent;
+}
+
 /** Build the shared `/write` + `/write_async` request body for either input mode. */
 function buildWriteBody(
   input: string | readonly WriteMutation[],
@@ -97,8 +114,8 @@ function buildWriteBody(
     }
     checkTargets(input);
     // Structured path: no text, no extraction options — mutations go straight
-    // to the wire.
-    return { structured_mutations: input };
+    // to the wire, with when and where they were written when given.
+    return { structured_mutations: input, ...writeContext(options) };
   }
   const body: Record<string, unknown> = { text: input };
   // Each option read once, so a getter answers once, and sent only when the caller gives one. `extractionLogic` is
@@ -118,7 +135,7 @@ function buildWriteBody(
     }
     body.scope = scope;
   }
-  return body;
+  return { ...body, ...writeContext(options) };
 }
 
 const DEFAULT_DESCRIBE_TTL_MS = 300_000; // 5 minutes
@@ -431,13 +448,20 @@ export class InstanceHandle {
    * resolving a scope answers whether each named object is stored, and a
    * drop-mode report says what the skipped changes would have written.
    *
+   * Pass `writeContext` — `{ referenceDate, locale, timezone }`, with either
+   * input — to say when and where the text was written; each is sent only when
+   * given and not empty (see {@link WriteContextOptions}). The locale and the zone
+   * fill in only what the schema leaves open in the values this write gives to
+   * fields that declare a matching `format`, and a refused locale or zone throws
+   * `WriteRejectedError` with `status` 422 before anything is written.
+   *
    * Every write joins the instance's write queue, text and mutations alike, and
    * {@link writeAsync} writes too. Queued writes are processed in parallel but
    * applied one at a time, in the order they were queued; this call resolves
    * once its own write is applied, after every write queued before it.
    */
   async write(text: string, options?: WriteOptions): Promise<WriteResult>;
-  async write(mutations: readonly WriteMutation[], options?: RequestOptions): Promise<WriteResult>;
+  async write(mutations: readonly WriteMutation[], options?: StructuredWriteOptions): Promise<WriteResult>;
   async write(input: string | readonly WriteMutation[], options?: WriteOptions): Promise<WriteResult> {
     return withWarnings(
       withConsoleUrl(
@@ -453,7 +477,9 @@ export class InstanceHandle {
   /**
    * Submit a write job and return immediately with a `write_id` for polling.
    * Accepts the same text / `WriteMutation[]` dual input as {@link write}, and
-   * the same `scope`. Under the default `"reject"` mode a scope violation is
+   * the same `scope` and `writeContext`; a refused locale or zone throws before
+   * there is a write to poll. Under the default
+   * `"reject"` mode a scope violation is
    * reported by {@link writeStatus} as a failed write; under `"drop"` the write
    * completes, and what it skipped rides the completed status as `changes`.
    *
@@ -464,7 +490,7 @@ export class InstanceHandle {
    * that must apply after it.
    */
   async writeAsync(text: string, options?: WriteOptions): Promise<AsyncWriteResult>;
-  async writeAsync(mutations: readonly WriteMutation[], options?: RequestOptions): Promise<AsyncWriteResult>;
+  async writeAsync(mutations: readonly WriteMutation[], options?: StructuredWriteOptions): Promise<AsyncWriteResult>;
   async writeAsync(input: string | readonly WriteMutation[], options?: WriteOptions): Promise<AsyncWriteResult> {
     const result = await this._requestOne<Omit<AsyncWriteResult, "trace_id" | "console_url"> & {
       trace_id?: string | null;

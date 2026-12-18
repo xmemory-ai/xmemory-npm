@@ -58,6 +58,8 @@ export type {
   RequestOptions,
   ReadOptions,
   WriteOptions,
+  WriteContextOptions,
+  StructuredWriteOptions,
   CreateInstanceOptions,
   GenerateSchemaOptions,
   UpdateInstanceMetadataOptions,

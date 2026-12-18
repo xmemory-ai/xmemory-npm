@@ -1065,8 +1065,9 @@ export interface AddRelation {
   on_delete?: Record<string, OnDelete> | null;
   /** The relation's own fields: values that belong to one link, such as a
    * person's title at a company. They are set when the relation is added; no
-   * migration op changes them later. None of them may declare a format. Leave
-   * the key out for a relation without fields of its own. */
+   * migration op changes them later. One may declare a `number` format, as an
+   * object's field may; any other format `kind` is refused. Leave the key out
+   * for a relation without fields of its own. */
   fields?: FieldSpec[];
   should_backfill?: boolean;
 }
@@ -1340,6 +1341,56 @@ export interface ReadOptions {
   timeoutMs?: number;
 }
 
+/**
+ * When and where a write's text was written: the `writeContext` option of a text
+ * write and a structured one alike. Each is sent only when given and not empty; a
+ * write with no `writeContext` sends what it sent before, whatever else its
+ * options object holds. The locale and the zone fill in only what the schema
+ * leaves open in values given to a field that declares a matching `format`; a
+ * field that declares none reads its values as before.
+ */
+export interface WriteContextOptions {
+  /**
+   * The day the text was written, `YYYY-MM-DD`. A date the text gives without a
+   * year, or counts from when it was written ("tomorrow", "next week"), is
+   * resolved from it, unless the text states its own date. It reads a text
+   * write only: mutations give their dates in full. Left unset, a text write is
+   * dated by the day it arrives in `timezone`, else in UTC.
+   */
+  referenceDate?: string;
+  /**
+   * The locale the text was written in, a BCP 47 tag such as `"en-GB"` or
+   * `"de-DE"`, in any case. It fills in what the schema leaves open in the values
+   * this write gives to a field that declares a `format`: an all-digit date's
+   * order (`03/04/2026`) on a `date` or `datetime` format, the decimal mark on a
+   * `number` format, and the country of a phone number written without one on a
+   * `phone` format. The field's own format decides first, then, for an all-digit
+   * date's order only, what its description, or its object's, writes (such as
+   * `DD/MM/YYYY`), then the schema's locale; this locale settles only what none
+   * of them says. A description never sets the decimal mark or a phone number's
+   * country. A bare language such as `"en"`, or a tag the server does not
+   * accept, is refused before anything is written: the call throws
+   * `WriteRejectedError` with `status` 422, whose message lists the accepted
+   * tags.
+   */
+  locale?: string;
+  /**
+   * The time zone the text's times are in, an IANA name such as
+   * `"Europe/Paris"`. It is the zone of the dates and times this write gives to
+   * a field with a `datetime` or `time` format, where neither the value nor the
+   * schema states one: a zone or offset the value states comes first, then the
+   * field's format, then the schema's zone. An unknown or wrongly cased name is
+   * refused as a locale is.
+   */
+  timezone?: string;
+}
+
+/** Options of a structured write (`WriteMutation[]`): no extraction options apply. */
+export interface StructuredWriteOptions extends RequestOptions {
+  /** When and where the mutations' values were written; see {@link WriteContextOptions}. */
+  writeContext?: WriteContextOptions;
+}
+
 export interface WriteOptions {
   /**
    * @deprecated Ignored: the server runs one extraction pipeline for every
@@ -1354,10 +1405,13 @@ export interface WriteOptions {
   /**
    * Anchor a text write to a set of concrete existing objects, confining it to
    * them. Text writes only — the `WriteMutation[]` overload takes
-   * `RequestOptions`, so the combination the server rejects will not compile.
+   * `StructuredWriteOptions`, so the combination the server rejects will not
+   * compile.
    */
   scope?: WriteScope;
   timeoutMs?: number;
+  /** When and where the text was written; see {@link WriteContextOptions}. */
+  writeContext?: WriteContextOptions;
 }
 
 export interface CreateInstanceOptions {

@@ -262,8 +262,10 @@ Every data operation — `read`, `write`, `writeAsync`, `writeStatus` — carrie
 `console_url`, the deep link to that call's trace. It is per operation rather than per
 record, and `null` when the server has no console configured.
 
-Options: `{ scope?, timeoutMs? }`. A structured write, below, does no extraction.
-See [Scoped writes](#scoped-writes) for `scope` and its `mode`.
+Options: `{ scope?, writeContext?, timeoutMs? }`. A structured write, below,
+does no extraction. See [Scoped writes](#scoped-writes) for `scope` and its
+`mode`, and [When and where the text was written](#when-and-where-the-text-was-written)
+for `writeContext`.
 
 Or pass a `WriteMutation[]` for **structured writes** — deterministic, LLM-free
 create/update/delete mutations applied in array order (later mutations may
@@ -332,7 +334,56 @@ await inst.write([
 ]);
 ```
 
-Options for the mutations form: `{ timeoutMs? }` (extraction options don't apply).
+Options for the mutations form: `{ writeContext?, timeoutMs? }` (extraction
+options don't apply).
+
+#### When and where the text was written
+
+The `writeContext` option, `{ referenceDate?, locale?, timezone? }`, says when
+and where a write's text was written. Each is sent only when given and not
+empty, and a write without it runs as before: only `writeContext` is read for
+them, so settings an app shares between calls never change how a write reads its
+values. Below, the field that holds the contract's start declares a `datetime`
+format with no date order or zone of its own, neither its description nor its
+object's writes a date order, and the schema sets no locale or zone, so `locale`
+and `timezone` read the date and the time:
+
+```typescript
+await inst.write("Bob's contract starts 03/04/2026 at 9:30.", {
+  writeContext: {
+    referenceDate: "2026-03-01",
+    locale: "en-GB",
+    timezone: "Europe/London",
+  },
+});
+```
+
+- `referenceDate`, a `YYYY-MM-DD` string, is the day the text was written. A
+  date the text gives without a year, or counts from when it was written
+  ("tomorrow", "next week"), is resolved from it, unless the text states its own
+  date. It reads a text write only: mutations give their dates in full. Left
+  out, a text write is dated by the day it arrives in `timezone`, else in UTC.
+- `locale`, a BCP 47 tag such as `"en-GB"`, `"en-US"` or `"de-DE"`, in any case,
+  fills in what the schema leaves open in the values this write gives to a
+  field that declares a `format`: an all-digit date's order on a `date` or
+  `datetime` format (`03/04/2026` is 3 April in `en-GB` and March 4 in
+  `en-US`), the decimal mark on a `number` format, and the country of a phone
+  number written without one on a `phone` format. The field's own format
+  decides first, then, for an all-digit date's order only, what its description,
+  or its object's, writes (such as `DD/MM/YYYY`), then the schema's locale; the
+  write's locale settles only what none of them says. A description never sets
+  the decimal mark or a phone number's country.
+- `timezone`, an IANA name such as `"Europe/Paris"`, is the zone of the dates
+  and times this write gives to a field with a `datetime` or `time` format,
+  where neither the value nor the schema states one: a zone or offset the value
+  states comes first, then the field's format, then the schema's zone.
+
+A field that declares no `format` reads the values it is given as before.
+A bare language such as `"en"`,
+a tag the server does not accept, or an unknown or wrongly cased zone name is
+refused before anything is written: the call throws `WriteRejectedError` (see
+[Error handling](#error-handling)) with status 422, and a refused locale's
+message lists the accepted tags.
 
 ### `inst.writeAsync(text | mutations, options?)` → `AsyncWriteResult`
 
@@ -453,9 +504,9 @@ relations:
 - A relation's field may be `required`: a write that creates a link without its
   value, or clears it, is refused whole. A declared default does not give a new
   link that value, so every new link must state it. A relation's field takes no
-  `merge` or `format`, and it cannot share a name with one of the relation's
-  roles or with a name the server reserves. A schema that breaks this is
-  refused: an `XmemoryAPIError` with
+  `merge`, takes no `format` but a `number` one (below), and it cannot share a
+  name with one of the relation's roles or with a name the server reserves. A
+  schema that breaks this is refused: an `XmemoryAPIError` with
   status 422, code `INVALID_INPUT` and `details.error_code` set to
   `"xmd_relation_field_invalid"` (a field that is not well formed gets its own
   validation error instead).
@@ -472,11 +523,27 @@ relations:
   `update` or `delete` names one by every endpoint and, in `key`, its value of
   each relation field that any of the relation's keys names, and a `create` of a
   key that a link between them already holds is refused.
+- A link's number field may declare a `number` format, with the options an
+  object's number field takes; it reads the number a text gives as it does
+  there. With a `percent` scale, a text's percent is read on that scale: under
+  `percent: "0-100"` the text's `15%` stores `15`, and under `"0-1"`, `0.15`.
+
+  ```yaml
+      fields:
+        share:
+          type: float
+          description: the person's share of the company, in percent
+          format:
+            kind: number
+            percent: "0-100"
+  ```
+
 - From text, a link's number field takes only a number the text writes in
-  digits, such as `3000000` or `3,000,000`: a number with a percent, per mille
-  or per ten thousand sign (`15%`), a scale word (`3 million`), digits in spaced
-  groups (`1 500`), a number in words, or a value a description computes is not
-  read into it, so send that value in a relation mutation.
+  digits, such as `3000000` or `3,000,000`, unless its declared format reads
+  it, as above: otherwise a number with a percent, per mille or per ten thousand
+  sign (`15%`), a scale word (`3 million`), digits in spaced groups (`1 500`), a
+  number in words, or a value a description computes is not read into it, so
+  send that value in a relation mutation.
 
 ### Mergeable text fields
 

@@ -2,6 +2,34 @@
 
 All notable changes to the `xmemory` npm package are documented here.
 
+## 4.2.0
+
+A write can say when and where its text was written.
+
+### Added
+
+- `write` and `writeAsync` take a `writeContext` option holding `referenceDate`
+  (a `YYYY-MM-DD` string), `locale` (a BCP 47 tag such as `"en-GB"`) and
+  `timezone` (an IANA name such as `"Europe/Paris"`), with text and with
+  mutations alike, each sent only when given and not empty. The locale and the
+  zone fill in only what the schema leaves open in the values the write gives
+  to fields that declare a matching `format`: a zone the value states, the
+  field's format and the schema's own locale or zone come first, as does a
+  field's description, or its object's, for an all-digit date's order only. A
+  write without `writeContext` sends what it sent before, whatever else its
+  options object holds. A refused locale or zone throws `WriteRejectedError`
+  with status 422. The README's "When and where the text was written" says what
+  each one reads.
+- `WriteContextOptions` (the `writeContext` option) and `StructuredWriteOptions`
+  (the options of the mutations form) are exported. The mutations form took
+  `RequestOptions` before; `StructuredWriteOptions` extends it.
+
+### Changed
+
+- The README's "Fields on a relation" and `AddRelation`'s doc comment say a
+  relation's own field may declare a `number` format, read from text as on an
+  object's field, such as a percent on a declared `percent` scale.
+
 ## 4.1.2
 
 ### Changed
