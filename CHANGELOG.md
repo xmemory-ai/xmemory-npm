@@ -6,8 +6,8 @@ All notable changes to the `xmemory` npm package are documented here.
 
 ### Added
 
-- `WriteScope.relationEnds` decides which links a scoped write may add, move
-  or remove, and is sent as the API's `relations_scope`. `"all_ends"` (the
+- `WriteScope.relationEnds` decides which links a scoped write may add,
+  change, move or remove, and is sent as the API's `relations_scope`. `"all_ends"` (the
   default) allows it only when every record a link joins is in the scope or
   created by the write. `"any_end"` needs one such record, so a scoped record
   can be linked to, unlinked from or moved off a record outside the scope.
@@ -17,8 +17,11 @@ All notable changes to the `xmemory` npm package are documented here.
   never sent with a write.
 - The default is not sent, so a write that keeps it reaches an older server
   unchanged; `"any_end"` needs a server that knows the setting.
-- A write scope whose `relationsScope` holds a write value (`"all_ends"` or
-  `"any_end"`) makes the write throw instead of running as `"all_ends"`.
+- A write scope whose `relationsScope` or `relations_scope` holds a write value
+  (`"all_ends"` or `"any_end"`) makes the write throw instead of running as
+  `"all_ends"`.
+- The `SkippedOutOfScope` docs say a skipped `"update"` can be to a link's own
+  fields, and then `object_type_name` holds the relation type.
 
 ## 4.1.2
 

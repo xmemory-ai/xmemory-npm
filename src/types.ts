@@ -84,7 +84,7 @@ export interface ReadScope {
 export type WriteScopeMode = "reject" | "drop";
 
 /**
- * Which links a scoped write may add, move or remove:
+ * Which links a scoped write may add, change, move or remove:
  * {@link WriteScope.relationEnds}, sent as the API's `relations_scope`.
  *
  * `"all_ends"` (the default, and the only behaviour before this option existed)

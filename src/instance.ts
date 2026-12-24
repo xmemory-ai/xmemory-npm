@@ -122,13 +122,14 @@ function buildWriteBody(
     if (relationEnds != null && relationEnds !== "all_ends") {
       scope.relations_scope = relationEnds;
     }
-    // A write value under the API's name is a misspelt `relationEnds`: left out, the write would run as "all_ends".
+    // A write value under the read scope's name or the API's is a misspelt `relationEnds`.
+    // Left out, the write would run as "all_ends".
     // The type check misses it on a scope built apart from the call, and a JavaScript caller has none.
-    const readSetting: unknown = (givenScope as { relationsScope?: unknown }).relationsScope;
-    if (readSetting === "all_ends" || readSetting === "any_end") {
-      throw new Error(
-        `a write scope's setting for links is 'relationEnds', not 'relationsScope' (got "${readSetting}")`,
-      );
+    for (const name of ["relationsScope", "relations_scope"]) {
+      const misspelt: unknown = (givenScope as unknown as Record<string, unknown>)[name];
+      if (misspelt === "all_ends" || misspelt === "any_end") {
+        throw new Error(`a write scope's setting for links is 'relationEnds', not '${name}' (got "${misspelt}")`);
+      }
     }
     body.scope = scope;
   }
