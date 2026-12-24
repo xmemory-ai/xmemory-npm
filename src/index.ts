@@ -50,7 +50,14 @@ export type {
 export type { SchemaNotice, SchemaNoticeHandler } from "./types.js";
 
 // Scope
-export type { ScopeObject, ReadScope, WriteScope, RelationsScope, WriteScopeMode } from "./types.js";
+export type {
+  ScopeObject,
+  ReadScope,
+  WriteScope,
+  RelationsScope,
+  WriteScopeMode,
+  WriteRelationEnds,
+} from "./types.js";
 
 // Options
 export type {

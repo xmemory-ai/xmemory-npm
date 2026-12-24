@@ -38,6 +38,8 @@ import {
   type WriteError,
   type ExtractionLogic,
   type WriteScope,
+  type ReadScope,
+  type ReadOptions,
 } from "./src/index.js";
 import { CLIENT_HEADER, buildClientIdentity, withClientHeader } from "./src/client.js";
 import { VERSION } from "./src/version.js";
@@ -1830,10 +1832,9 @@ async function captureRequest(
     JSON.stringify(capturedBody["scope"]) ===
       JSON.stringify({ objects: [{ type: "Person", key: { key: { name: "Alice Johnson" } } }] }),
   );
-  // WriteScope carries no relation policy: the relations among the scoped
-  // objects always accompany the extraction hint.
+  // Nor the relations scope: all_ends is the default and the behaviour every server has.
   check(
-    "scoped write: no relations_scope key",
+    "scoped write: no relations_scope key when unset",
     !("relations_scope" in (capturedBody["scope"] as Record<string, unknown>)),
   );
   // The whole point of omitting the default: this body has to stay byte-identical
@@ -1848,6 +1849,85 @@ async function captureRequest(
     JSON.stringify(capturedBody["scope"]) ===
       JSON.stringify({ objects: [{ type: "Person", key: { key: { name: "Alice Johnson" } } }], mode: "drop" }),
   );
+
+  await inst.write("The Q3 renewal engagement is now handled by Priya Shah instead of Leo Park.", {
+    scope: { objects: [{ type: "Engagement", key: { name: "Q3 renewal" } }], relationEnds: "any_end" },
+  });
+  check(
+    "scoped write: any_end rides the scope as relations_scope",
+    JSON.stringify(capturedBody["scope"]) ===
+      JSON.stringify({
+        objects: [{ type: "Engagement", key: { key: { name: "Q3 renewal" } } }],
+        relations_scope: "any_end",
+      }),
+  );
+  await inst.write("Alice is a surgeon.", {
+    scope: { objects: [{ type: "Person", key: { name: "Alice Johnson" } }], mode: "drop", relationEnds: "all_ends" },
+  });
+  check(
+    "scoped write: all_ends sends no relations_scope key",
+    JSON.stringify(capturedBody["scope"]) ===
+      JSON.stringify({ objects: [{ type: "Person", key: { key: { name: "Alice Johnson" } } }], mode: "drop" }),
+  );
+  await inst.write("The Q3 renewal engagement is now handled by Priya Shah instead of Leo Park.", {
+    scope: { objects: [{ type: "Engagement", key: { name: "Q3 renewal" } }], mode: "drop", relationEnds: "any_end" },
+  });
+  check(
+    "scoped write: drop mode and any_end are both sent",
+    JSON.stringify(capturedBody["scope"]) ===
+      JSON.stringify({
+        objects: [{ type: "Engagement", key: { key: { name: "Q3 renewal" } } }],
+        mode: "drop",
+        relations_scope: "any_end",
+      }),
+  );
+
+  // One scope object still serves a read and a write, as it did before relationEnds: this compiles, and a read
+  // scope's relationsScope, which says whether a read sees relations, is not sent with a write.
+  const readScope: ReadScope = {
+    objects: [{ type: "Person", key: { name: "Alice Johnson" } }],
+    relationsScope: "all_relations",
+  };
+  await inst.write("Alice is a surgeon.", { scope: readScope });
+  check(
+    "scoped write: a read scope's relationsScope is not sent",
+    JSON.stringify(capturedBody["scope"]) ===
+      JSON.stringify({ objects: [{ type: "Person", key: { key: { name: "Alice Johnson" } } }] }),
+  );
+  await inst.writeAsync("Alice is a surgeon.", { scope: readScope });
+  check(
+    "scoped writeAsync: a read scope's relationsScope is not sent",
+    JSON.stringify(capturedBody["scope"]) ===
+      JSON.stringify({ objects: [{ type: "Person", key: { key: { name: "Alice Johnson" } } }] }),
+  );
+  // And the other way round, checked by the type check alone: a write scope is a read scope.
+  const writeScope: WriteScope = { objects: readScope.objects, mode: "drop", relationEnds: "any_end" };
+  const readOptions: ReadOptions = { scope: writeScope };
+  check("a write scope types as a read's scope", readOptions.scope === writeScope);
+
+  // A write value under the API's name type-checks on a scope built apart from the call. Left out, it would run the
+  // write as "all_ends", so the write throws before anything is sent.
+  const misspelt = {
+    objects: [{ type: "Engagement", key: { name: "Q3 renewal" } }],
+    relationsScope: "any_end" as const,
+    mode: "drop" as const,
+  };
+  for (const [label, call] of [
+    ["write", () => inst.write("Priya Shah now handles it.", { scope: misspelt })],
+    ["writeAsync", () => inst.writeAsync("Priya Shah now handles it.", { scope: misspelt })],
+  ] as const) {
+    capturedBody = { untouched: true };
+    let message = "";
+    try {
+      await call();
+    } catch (e) {
+      message = e instanceof Error ? e.message : String(e);
+    }
+    check(
+      `scoped ${label}: a write value under relationsScope throws and sends nothing`,
+      message.includes("relationEnds") && capturedBody["untouched"] === true,
+    );
+  }
 
   // Spelling the default out for the next reader must not cost compatibility with a
   // server that predates the field, so `"reject"` sends exactly what unset sends.
@@ -3497,13 +3577,13 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     check(`${name} sends no extraction_logic for a getter`, !("extraction_logic" in sent));
   }
 
-  // A write's other options are read once too, a scope's objects and mode among them, and what each read gave
-  // is what is sent.
+  // A write's other options are read once too, a scope's objects, mode and relationEnds among them, and what each
+  // read gave is what is sent.
   for (const [name, call] of [
     ["write", (c: XmemoryClient, o: WriteOptions) => c.instance("i").write("A teal gadget.", o)],
     ["writeAsync", (c: XmemoryClient, o: WriteOptions) => c.instance("i").writeAsync("A teal gadget.", o)],
   ] as const) {
-    const reads = { engine: 0, scope: 0, objects: 0, mode: 0 };
+    const reads = { engine: 0, scope: 0, objects: 0, mode: 0, relationEnds: 0 };
     const once = <T>(key: keyof typeof reads, value: T): T | undefined => (++reads[key] === 1 ? value : undefined);
     const scope = {
       get objects() {
@@ -3511,6 +3591,9 @@ function checkClientHeader(label: string, identity: string | undefined): void {
       },
       get mode() {
         return once("mode", "drop" as const);
+      },
+      get relationEnds() {
+        return once("relationEnds", "any_end" as const);
       },
     };
     const options: WriteOptions = {
@@ -3524,13 +3607,17 @@ function checkClientHeader(label: string, identity: string | undefined): void {
     const sent = (await captureRequest((c) => call(c, options), { write_id: "w-1" })).body;
     check(
       `${name} reads each of its options once`,
-      reads.engine === 1 && reads.scope === 1 && reads.objects === 1 && reads.mode === 1,
+      reads.engine === 1 && reads.scope === 1 && reads.objects === 1 && reads.mode === 1 && reads.relationEnds === 1,
     );
     check(
       `${name} sends the values those reads gave`,
       sent.use_diff_engine === true &&
         JSON.stringify(sent.scope) ===
-          JSON.stringify({ objects: [{ type: "Gadget", key: { key: { label: "teal" } } }], mode: "drop" }),
+          JSON.stringify({
+            objects: [{ type: "Gadget", key: { key: { label: "teal" } } }],
+            mode: "drop",
+            relations_scope: "any_end",
+          }),
     );
   }
 
