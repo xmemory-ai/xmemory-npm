@@ -777,7 +777,7 @@ A write scope takes the same `ScopeObject`s as a read scope, identified the same
 way, so one scope object can serve both. A read scope's `relationsScope`, which
 says whether a read sees relations, is not sent with a write.
 
-**Which links the write may add, move or remove is the scope's `relationEnds`**,
+**Which links the write may add, change, move or remove is the scope's `relationEnds`**,
 sent as the API's `relations_scope`.
 With the default, `"all_ends"`, it may do so only when every record a link joins
 is in the scope or created by the write, so replacing a link needs the record it
@@ -805,9 +805,7 @@ one into another scoped or new record moves its links there, except a link
 between the two, which is removed, and a link that clashes with one the
 surviving record already holds under the same key. Where each engagement has
 one contact, merging an engagement into one with a contact of its own keeps that
-contact and drops the other link; on a relation whose schema declares an
-`interval`, the other link may instead be kept as ended history, with its end
-set. A link change the
+contact and drops the other link. A link change the
 setting does not allow fails a `"reject"`-mode write; a `"drop"`-mode write
 skips it and reports adding or removing a link as `link` or `unlink`, and a
 change to a link's own fields as `update`.
@@ -819,9 +817,9 @@ upgrade an older node may fail the write in either mode, or run it as
 `"all_ends"`, in which case a `"reject"`-mode write fails on the link and a
 `"drop"`-mode write skips and reports it.
 
-A write scope that spells the setting `relationsScope`, the API's name, with a
-write value (`"all_ends"` or `"any_end"`) makes the write throw before anything
-is sent. TypeScript does not catch that on a scope built apart from the call,
+A write scope that spells the setting `relationsScope`, the read scope's name,
+or `relations_scope`, the API's, with a write value (`"all_ends"` or
+`"any_end"`) makes the write throw before anything is sent. TypeScript does not catch that on a scope built apart from the call,
 and left out, it would run the write as `"all_ends"`.
 
 **What becomes of a change that falls outside the scope is the scope's `mode`.**

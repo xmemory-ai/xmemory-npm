@@ -1905,16 +1905,22 @@ async function captureRequest(
   const readOptions: ReadOptions = { scope: writeScope };
   check("a write scope types as a read's scope", readOptions.scope === writeScope);
 
-  // A write value under the API's name type-checks on a scope built apart from the call. Left out, it would run the
-  // write as "all_ends", so the write throws before anything is sent.
+  // A write value under the read scope's name or the API's type-checks on a scope built apart from the call. Left out,
+  // it would run the write as "all_ends", so the write throws before anything is sent.
   const misspelt = {
     objects: [{ type: "Engagement", key: { name: "Q3 renewal" } }],
     relationsScope: "any_end" as const,
     mode: "drop" as const,
   };
+  const apiSpelt = {
+    objects: [{ type: "Engagement", key: { name: "Q3 renewal" } }],
+    relations_scope: "any_end" as const,
+  };
   for (const [label, call] of [
     ["write", () => inst.write("Priya Shah now handles it.", { scope: misspelt })],
     ["writeAsync", () => inst.writeAsync("Priya Shah now handles it.", { scope: misspelt })],
+    ["write (relations_scope)", () => inst.write("Priya Shah now handles it.", { scope: apiSpelt })],
+    ["writeAsync (relations_scope)", () => inst.writeAsync("Priya Shah now handles it.", { scope: apiSpelt })],
   ] as const) {
     capturedBody = { untouched: true };
     let message = "";
@@ -1924,7 +1930,7 @@ async function captureRequest(
       message = e instanceof Error ? e.message : String(e);
     }
     check(
-      `scoped ${label}: a write value under relationsScope throws and sends nothing`,
+      `scoped ${label}: a misspelt write value throws and sends nothing`,
       message.includes("relationEnds") && capturedBody["untouched"] === true,
     );
   }
