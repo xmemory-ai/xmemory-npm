@@ -263,7 +263,7 @@ Every data operation — `read`, `write`, `writeAsync`, `writeStatus` — carrie
 record, and `null` when the server has no console configured.
 
 Options: `{ scope?, timeoutMs? }`. A structured write, below, does no extraction.
-See [Scoped writes](#scoped-writes) for `scope` and its `mode`.
+See [Scoped writes](#scoped-writes) for `scope`, its `mode` and its `relationEnds`.
 
 Or pass a `WriteMutation[]` for **structured writes** — deterministic, LLM-free
 create/update/delete mutations applied in array order (later mutations may
@@ -774,8 +774,53 @@ what the extractor produced. Extraction itself is unchanged by a scope — it
 runs on the text alone, so the text still names the objects it means.
 
 A write scope takes the same `ScopeObject`s as a read scope, identified the same
-way. Unlike a read scope there is no `relationsScope`: the relations among the
-scoped objects always accompany the extraction hint.
+way, so one scope object can serve both. A read scope's `relationsScope`, which
+says whether a read sees relations, is not sent with a write.
+
+**Which links the write may add, change, move or remove is the scope's `relationEnds`**,
+sent as the API's `relations_scope`.
+With the default, `"all_ends"`, it may do so only when every record a link joins
+is in the scope or created by the write, so replacing a link needs the record it
+points to now in the scope as well. With `"any_end"`, one such record per link
+is enough: a scoped record can be linked to an existing record outside the
+scope, unlinked from one, or moved off one. Where an engagement has one contact,
+that moves it from one contact to another with neither in the scope:
+
+```typescript
+await inst.write("The Q3 renewal engagement is now handled by Priya Shah instead of Leo Park.", {
+  scope: {
+    objects: [{ type: "Engagement", key: { name: "Q3 renewal" } }],
+    relationEnds: "any_end", // default: "all_ends"
+  },
+});
+```
+
+Every stored link the write would move or remove needs such a record too, so a
+link between two records outside the scope is never changed. Where the new
+contact already holds a link under a key of its own, as where each contact has
+one engagement, either that contact or the engagement it is linked to now has to
+be in the scope as well. In either setting the fields of a record outside the
+scope are never changed. Deleting a scoped record removes its links, and merging
+one into another scoped or new record moves its links there, except a link
+between the two, which is removed, and a link that clashes with one the
+surviving record already holds under the same key. Where each engagement has
+one contact, merging an engagement into one with a contact of its own keeps that
+contact and drops the other link. A link change the
+setting does not allow fails a `"reject"`-mode write; a `"drop"`-mode write
+skips it and reports adding or removing a link as `link` or `unlink`, and a
+change to a link's own fields as `update`.
+
+`"all_ends"` is not sent, so a write that keeps the default reaches an older
+server unchanged. `"any_end"` needs a server that knows the setting: an older
+one refuses the key with a validation error, and partway through a server
+upgrade an older node may fail the write in either mode, or run it as
+`"all_ends"`, in which case a `"reject"`-mode write fails on the link and a
+`"drop"`-mode write skips and reports it.
+
+A write scope that spells the setting `relationsScope`, the read scope's name,
+or `relations_scope`, the API's, with a write value (`"all_ends"` or
+`"any_end"`) makes the write throw before anything is sent. TypeScript does not catch that on a scope built apart from the call,
+and left out, it would run the write as `"all_ends"`.
 
 **What becomes of a change that falls outside the scope is the scope's `mode`.**
 By default (`mode: "reject"`) a write that would touch any other existing object

@@ -84,16 +84,31 @@ export interface ReadScope {
 export type WriteScopeMode = "reject" | "drop";
 
 /**
+ * Which links a scoped write may add, change, move or remove:
+ * {@link WriteScope.relationEnds}, sent as the API's `relations_scope`.
+ *
+ * `"all_ends"` (the default, and the only behaviour before this option existed)
+ * allows it only when every record a link joins is in the scope or created by
+ * the write. `"any_end"` needs one such record per link, so a scoped record can
+ * be linked to, unlinked from or moved off a record outside the scope. Either
+ * way, the fields of a record outside the scope are never changed. The README's
+ * scoped-writes section covers deletes, merges and what a server that predates
+ * the setting does.
+ */
+export type WriteRelationEnds = "all_ends" | "any_end";
+
+/**
  * A write's scope: the concrete `objects` the write is anchored to, and what to
  * do with a change that falls outside them. The write is confined to them — it
  * may only modify or delete the scoped objects and create new objects and
  * relations anchored to them. Extraction is unchanged by a scope: it runs on
  * the text alone, so the text still names the objects it means.
  *
- * Unlike `ReadScope`, the second field is not a relation policy: relation
- * changes follow the confinement rule, and there is nothing to choose. It is
- * the out-of-scope `mode`, which decides whether the write fails or reports
- * what it skipped.
+ * `mode` decides whether a change outside the scope fails the write or is
+ * skipped and reported. `relationEnds` decides which links the write may
+ * change. It is not named `relationsScope` like `ReadScope`'s field, which
+ * decides whether a read sees relations, so one scope object can serve both a
+ * read and a write, and a read's setting is never sent with a write.
  */
 export interface WriteScope {
   objects: ScopeObject[];
@@ -104,6 +119,13 @@ export interface WriteScope {
    * {@link WriteScopeMode}.
    */
   mode?: WriteScopeMode;
+  /**
+   * `"all_ends"` by default. Left unset — or set to `"all_ends"` — nothing is
+   * sent, so a write that keeps the default reaches a server that predates the
+   * setting unchanged. Any other value is sent as `relations_scope`. See
+   * {@link WriteRelationEnds}.
+   */
+  relationEnds?: WriteRelationEnds;
 }
 
 export type WriteQueueStatus =
@@ -544,7 +566,8 @@ export interface ReadResult {
 export interface SkippedOutOfScope {
   /**
    * What the skipped changes would have done. `"link"` / `"unlink"` are
-   * relation changes, the rest object ones.
+   * relation changes, `"create"`, `"delete"` and `"merge"` object ones, and an
+   * `"update"` can be to an object's fields or to a link's own.
    *
    * Widened with `(string & {})` like the advisory values further down this
    * file, so an operation named by a server newer than this release is still
@@ -553,8 +576,9 @@ export interface SkippedOutOfScope {
    */
   readonly operation: "create" | "update" | "delete" | "merge" | "link" | "unlink" | (string & {});
   /**
-   * The object type, or the relation type for `"link"` / `"unlink"`. Empty on
-   * an entry folded per operation (see {@link SkippedOutOfScope.folded}).
+   * The object type, or the relation type for `"link"` / `"unlink"` and for an
+   * `"update"` of a link's own fields. Empty on an entry folded per operation
+   * (see {@link SkippedOutOfScope.folded}).
    */
   readonly object_type_name: string;
   /**

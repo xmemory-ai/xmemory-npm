@@ -116,6 +116,21 @@ function buildWriteBody(
     if (mode != null && mode !== "reject") {
       scope.mode = mode;
     }
+    // Likewise only a setting for links that changes something. A read scope's `relationsScope` is never sent, so a
+    // scope object shared with reads sends what it sent before `relationEnds` existed.
+    const relationEnds = givenScope.relationEnds;
+    if (relationEnds != null && relationEnds !== "all_ends") {
+      scope.relations_scope = relationEnds;
+    }
+    // A write value under the read scope's name or the API's is a misspelt `relationEnds`.
+    // Left out, the write would run as "all_ends".
+    // The type check misses it on a scope built apart from the call, and a JavaScript caller has none.
+    for (const name of ["relationsScope", "relations_scope"]) {
+      const misspelt: unknown = (givenScope as unknown as Record<string, unknown>)[name];
+      if (misspelt === "all_ends" || misspelt === "any_end") {
+        throw new Error(`a write scope's setting for links is 'relationEnds', not '${name}' (got "${misspelt}")`);
+      }
+    }
     body.scope = scope;
   }
   return body;
@@ -418,6 +433,11 @@ export class InstanceHandle {
    * and create new objects and relations anchored to them. Extraction is
    * unchanged by a scope — it runs on the text alone, so the text still names
    * the objects it means.
+   *
+   * Which links it may change is the scope's `relationEnds`. By default a link
+   * changes only when every record it joins is scoped or new; under `"any_end"`
+   * one is enough, so a scoped record can also be linked to, unlinked from or
+   * moved off a record outside the scope. See `WriteRelationEnds`.
    *
    * What becomes of a change that falls outside is the scope's `mode`. Under
    * `"reject"` (the default) a write that would touch any other existing object
