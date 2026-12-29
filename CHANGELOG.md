@@ -2,6 +2,16 @@
 
 All notable changes to the `xmemory` npm package are documented here.
 
+## 4.2.1
+
+### Changed
+
+- Docs: the README and the `deleted` and orphaned-record doc comments say that
+  the `on_delete` of the deleted record's role in each relation decides what
+  happens to its links: `cascade` removes a link, `nullify` keeps it with the
+  deleted record's end cleared, and a role without one reads as `nullify`.
+  Deleting a scoped record removes or clears its links, not only removes them.
+
 ## 4.2.0
 
 ### Added
