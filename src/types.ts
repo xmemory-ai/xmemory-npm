@@ -652,11 +652,11 @@ export interface FieldMergeContradiction {
  * one of: the deleted record was its last link of that relation.
  *
  * Deleting a record never deletes the records linked to it. Its links are
- * removed or cleared, as the `on_delete` of its role in each relation says, and
- * listed under `deleted.relations`; a link the same write also states may be
- * reported under `relationship_outcomes` as well, or instead. A record left
- * without any link of a relation is listed here, so the caller can decide
- * whether it still belongs.
+ * removed or cleared, as the `on_delete` of the role the deleted record holds
+ * in each link says, and listed under `deleted.relations`; a link the same
+ * write also states may be reported under `relationship_outcomes` as well, or
+ * instead. A record left without any link of a relation is listed here, so the
+ * caller can decide whether it still belongs.
  */
 export interface OrphanedRecord {
   /** The object type of the record left without a link. */
@@ -735,9 +735,9 @@ export interface WriteChanges {
   readonly updated: unknown;
   /**
    * What the write deleted, as `{ objects, relations }`. A record delete's
-   * links, removed or cleared as the `on_delete` of the deleted record's role
-   * says, are listed under `relations`; a link the same write also states may
-   * be reported under `relationship_outcomes` as well, or instead. Past 100
+   * links, removed or cleared as the `on_delete` of the role it holds in each
+   * link says, are listed under `relations`; a link the same write also states
+   * may be reported under `relationship_outcomes` as well, or instead. Past 100
    * links of one relation, the rest arrive as one entry with that relation's
    * `name`, empty `endpoints` and `fields`, `folded: true` and their `count`.
    */
